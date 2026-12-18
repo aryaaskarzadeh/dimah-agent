@@ -2,7 +2,7 @@
 
 Prose rules for `.tegami/*.md`. Version lines and the publish lock stay in [release.md](./release.md). File format: [Tegami changelogs](https://tegami.fuma-nama.dev/changelog).
 
-There is no published package yet. Do not add a changelog for workspace, tooling, or docs-only changes. The first file appears with the first consumer-facing change of `dimah-agent`.
+Nothing is published yet. Do not add a changelog for workspace, tooling, or docs-only changes. The first file appears with the first consumer-facing change of `@dimah-agent/server` or `@dimah-agent/usage`.
 
 ## Reader
 
@@ -17,7 +17,7 @@ Set the bump in frontmatter. The entry title is always `###`. `#### Breaking cha
 ```md
 ---
 packages:
-  dimah-agent: minor
+  "@dimah-agent/usage": minor
 ---
 
 ### Holds settle from provider usage

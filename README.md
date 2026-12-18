@@ -1,10 +1,10 @@
 # dimah-agent
 
-The server gate for one model turn.
+The server backend for named agents in an app.
 
-The app keeps its users, its plans, and its provider. dimah-agent is the door in front of the AI SDK: the browser sends an agent name, and the server decides the model, the tools, and whether the turn can start. Usage settles from the provider.
+The app keeps its users, its plans, its provider, and its database. The AI SDK runs the turn. dimah-agent is the door in front of it: the browser sends an agent name, and the server decides the model, the tools, and whether the turn can start. Credit holds live in the usage plugin.
 
-The package is not in this tree yet. The workspace, the release tooling, and the product decisions are. Read [docs/agents/architecture.md](docs/agents/architecture.md) before adding it.
+The packages are not in this tree yet. The workspace, the release tooling, and the product decisions are. Read [docs/agents/architecture.md](docs/agents/architecture.md) before adding them.
 
 ## Workspace
 
@@ -19,8 +19,8 @@ pnpm test
 
 | Path           | What lands there                                     |
 | -------------- | ---------------------------------------------------- |
-| `packages/`    | The published `dimah-agent` package                  |
-| `apps/`        | The docs app, after the package                      |
+| `packages/`    | `@dimah-agent/server` and `@dimah-agent/usage`       |
+| `apps/`        | The docs app, after those packages                   |
 | `tooling/`     | Shared TypeScript, ESLint, Vitest, and tsdown config |
 | `docs/agents/` | Decisions and release checklists                     |
 

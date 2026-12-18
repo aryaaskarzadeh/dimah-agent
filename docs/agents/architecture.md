@@ -1,62 +1,46 @@
 # Architecture
 
-Settled product shape for dimah-agent. Read this before adding a package or a feature. Details of implementation are discussed against this file, not invented beside it.
+Settled product shape for dimah-agent. Read this before adding a package, a table, an endpoint, or a feature. Continue design in the Open section of this file. Do not invent a decision that is listed there, and do not reopen a settled one unless the code proved it wrong.
 
-dimah-s3 and Better Auth are the reference for taste: one server instance, a small public surface, policy in the app, schema in the app's database, stable error codes. Copy a piece of that architecture only when this file says the gate needs it.
+dimah-s3 and Better Auth are the reference for taste: one server instance, `handler` for HTTP, `api` for in-process calls, plugins for optional product behavior, schema in the app's database, stable error codes, policy left in the app.
 
 ## What this is
 
-A server gate around one model turn. The turn already runs on the AI SDK. Two things about that turn are still wrong in every app that writes them by hand:
+The server backend for named agents in an app. The AI SDK runs the model call, the tool loop, and the browser chat. This library is the door in front of that turn: the browser sends an agent name, and the server owns the model, the tools, and whether the turn starts.
 
-1. Quota is checked, then the model is called. Two overlapping requests both pass the check and both spend.
-2. One route filters MCP tools. The next route passes the full tool list, and a plan sees a tool it should not.
+The app keeps its users, its plans, its provider keys, and its database.
 
-The gate makes the safe path the only path. The stream does not start unless every budget for the turn reserved in one transaction. The model does not see a tool the agent policy did not name. A storage failure denies the turn.
+Two things stay wrong when an app writes the route by hand:
 
-That is worth a library because a helper beside `streamText` gets skipped by the next route, and a server job then grows a second ledger. `handler` and `api` both go through one internal begin path.
+1. A balance is checked, then the model is called. Two overlapping requests both pass and both spend.
+2. One route filters tools. The next route, or a later `prepareStep`, shows the model a tool the plan did not allow.
+
+That is worth a library because the AI SDK already is the primitive, the way the AWS SDK is the primitive under dimah-s3. The repeated work is the app backend around it. A helper beside `streamText` gets skipped by the next route and by the next background job.
 
 ## What to use, and not rebuild
 
-| Concern                                            | Use                                                                                                                                                                                         |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Model call, tool loop, UI message stream           | `ai` (AI SDK 7): `streamText`, `totalUsage`, `createUIMessageStreamResponse`, `toUIMessageStream`                                                                                           |
-| MCP client and tool schemas                        | `@ai-sdk/mcp`                                                                                                                                                                               |
-| Browser chat                                       | `useChat` with `DefaultChatTransport` pointed at the gate's URL                                                                                                                             |
-| Login and orgs                                     | The app. `resolveSubject` reads the session. Better Auth is the expected example, not a dependency.                                                                                         |
-| This product is itself an MCP server               | `@better-auth/mcp`. Out of scope for this library.                                                                                                                                          |
-| Traces                                             | AI SDK telemetry, or Langfuse. Not a ledger.                                                                                                                                                |
-| Boolean plan features ("this org has agents")      | The app's entitlements, read inside `policy`. `@byo-oss/entitlements` can sit beside the gate. It cannot hold and release a credit reservation. Do not put token credits in `consumeUsage`. |
-| Shared gateway for many products and coding agents | LiteLLM, as the source of truth for that deployment. Do not also budget in this library. This library is the in-app deployment, where the user id lives in the app database.                |
+| Concern                                            | Use                                                                                                                                                 |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Model call, tool loop, UI message stream           | `ai` (AI SDK 7): `streamText`, `generateText`, `totalUsage`, the UI message stream                                                                  |
+| MCP client and tool schemas                        | `@ai-sdk/mcp`                                                                                                                                       |
+| Browser chat                                       | `useChat` with `DefaultChatTransport` pointed at this library's URL                                                                                 |
+| Login and orgs                                     | The app. `resolveSubject` reads the session. Better Auth is the expected example, not a dependency.                                                 |
+| This product is itself an MCP server               | `@better-auth/mcp`. Out of scope.                                                                                                                   |
+| Traces                                             | AI SDK telemetry, or Langfuse. A trace is not a ledger.                                                                                             |
+| Boolean plan features ("this org has agents")      | The app's entitlements, read inside `policy`. `@byo-oss/entitlements` can sit beside this library. It cannot hold and release a credit reservation. |
+| Shared gateway for many products and coding agents | LiteLLM, as the source of truth for that deployment. This library is the in-app door, where the user id lives in the app database.                  |
+| Usage tables                                       | FumaDB, inside `@dimah-agent/usage` only. The app does not install `fumadb`.                                                                        |
 
-Do not depend on `mcp-usage-control`, OpenMeter, Overwatch, or `multi-tenant-mcp`. The four accounting rules below are taken from the reservation model those projects describe. Their stores are not this ledger.
+Do not depend on `mcp-usage-control`, OpenMeter, Overwatch, or `multi-tenant-mcp`. The usage rules below are the reservation idea those projects describe. Their stores are not this ledger.
 
-Do not build: an agent loop, a second chat protocol, an MCP client, an OAuth server, a price catalog, an entitlement or plan engine, a plugin system, a typed browser client, a React package, framework adapters, a CLI, per-tool holds, or human approval of tools (`needsApproval` is already in the AI SDK).
+Do not build an agent loop, a second chat protocol, an MCP client, an OAuth server, a price catalog, an entitlement or plan engine, per-tool holds, or human approval of tools (`needsApproval` is already in the AI SDK). A model price list rots monthly. The app passes `toCredits(totalUsage) → integer`. The library does not know Stripe.
 
-A model price list rots monthly. The app passes `toCredits(totalUsage) → integer`. The app passes budget ids and limits. The gate does not know Stripe.
+## Shape
 
-## Shape worth taking
-
-These are the Better Auth / dimah-s3 pieces the gate needs.
-
-- One instance, created once in the app.
-- `handler(request) → Response`. The agent name comes from the URL (`/api/agent/support`). The request body is the AI SDK chat body. The response is the AI SDK UI message stream.
-- `api` for in-process calls that must hit the same ledger: `generate`, `budget`, `releaseExpired`. A job must not fake a `Request`, and it must not call `streamText` on its own.
-- Tables in the app's database. The library owns the SQL, including the reserve statement. A generated ORM copy can come later. The statement is the product, not a suggested migration.
-- Stable codes: `QUOTA_EXCEEDED`, `SUBJECT_REQUIRED`, `AGENT_UNKNOWN`. A quota refusal is a JSON body before any stream byte.
-
-These pieces do not earn a place yet: plugins, `$Infer` route maps, a `createClient`, React hooks, per-framework adapter packages, a docs bundle inside the package.
-
-The workspace root is private and named `dimah-agent-workspace`. The published npm package is `dimah-agent`, added as one package under `packages/`. Do not add `core`, `server`, and `db` as separate packages. Split only when a second consumer-facing surface exists.
-
-The docs app is an `apps/` member and is built after the package works. Examples land when there is a call to show.
-
-## App surface
-
-Sketch of the intended call, not an implementation.
+One instance, created once in the app. Sketch of the call, not the option names (those are Open):
 
 ```ts
-export const gate = createAgentGate({
-  database,
+export const agents = dimahAgent({
   async resolveSubject({ request }) {
     const session = await auth.api.getSession({ headers: request.headers });
     return session ? { id: session.user.id } : null;
@@ -64,96 +48,123 @@ export const gate = createAgentGate({
   agents: {
     support: {
       model: openai("gpt-4.1-mini"),
-      async connect({ subject }) {
-        const token = await githubToken(subject.id);
-        if (!token) return { tools: {} };
-        const mcp = await createMCPClient({
-          transport: {
-            type: "http",
-            url: "https://api.github.com/mcp",
-            headers: { Authorization: `Bearer ${token}` },
-          },
-        });
-        return { tools: await mcp.tools(), close: () => mcp.close() };
+      connect({ subject }) {
+        // App opens MCP with the subject's credential and returns tools + close.
       },
-      async policy({ subject }) {
-        const plan = await getPlan(subject.id);
-        return {
-          tools: plan.pro
-            ? ["search_code", "get_file", "create_issue"]
-            : ["search_code", "get_file"],
-          hold: 200,
-          budgets: [
-            { id: monthBudget(subject.id), limit: plan.monthlyCredits },
-          ],
-        };
-      },
-      toCredits(usage) {
-        return usage.inputTokens * 1 + usage.outputTokens * 4;
+      policy({ subject }) {
+        // Allow-list of tool names for this plan.
       },
     },
   },
+  plugins: [
+    usage({
+      client, // FumaDB client the usage package builds from the app's database
+      toCredits(totalUsage) {
+        // App turns provider usage into an integer.
+      },
+      budgets({ subject }) {
+        // Budget ids and limits. The app owns the plan numbers.
+      },
+    }),
+  ],
 });
 
 // app/api/agent/[agent]/route.ts
-export const POST = gate.handler;
+export const POST = agents.handler;
 ```
 
-The browser stays on `useChat`. The UI reads remaining credit with `gate.api.budget({ id })`, using the same id the app put in `policy`. A server job uses `gate.api.generate({ agent, subject, prompt })`.
+- `handler(request) → Response`. The agent name comes from the URL (`/api/agent/support`). The body is the AI SDK chat body. The response is the AI SDK UI message stream, or a JSON error before any stream byte.
+- `api.generate` is the in-process call for a job. It uses the same begin path as `handler`. A job must not fake a `Request` and must not call `streamText` on its own.
+- The browser stays on `useChat`.
 
-`connect` attaches the MCP credential. The gate does not see a raw token and does not store one. `policy.tools` is the allow list. The gate deletes every other tool from the object before `streamText`. `activeTools` alone is not enough: `prepareStep` can turn a tool back on in a later step. If the app supplies `prepareStep`, the gate wraps it and intersects the allow list on every step.
+`connect` attaches the MCP credential. The library does not see a raw token and does not store one. `policy` returns the allow-list. The server deletes every other tool before the model call. `activeTools` alone is not enough: `prepareStep` can turn a tool back on in a later step. If the app supplies `prepareStep`, the server wraps it and intersects the allow-list on every step.
 
-`hold` is an integer credit ceiling for the whole turn, including any tool the app wants to price. One hold covers the `streamText` call. There is no per-tool reservation in the first version.
+## Packages
 
-## The turn
+Two packages are the product. Create both when implementation starts. Do not create an empty package for a later row.
 
-1. Idempotency key is `(subject, agent, userMessageId)`. The chat id is not a key: one chat has many turns. A retry of the same user message returns the existing hold. A body with no user message id is denied, otherwise every retry spends again.
-2. Reserve every budget in one transaction, or none. Lock budgets in `budget_id` order.
-
-```sql
-INSERT INTO usage_budget (budget_id, used, limit_credits)
-VALUES ($id, $hold, $limit)
-ON CONFLICT (budget_id) DO UPDATE
-SET used = usage_budget.used + $hold,
-    limit_credits = EXCLUDED.limit_credits
-WHERE usage_budget.used + $hold <= EXCLUDED.limit_credits
-RETURNING used;
+```
+@dimah-agent/server
+        ↑
+@dimah-agent/usage   (peer: server — the usage() plugin)
 ```
 
-An empty `RETURNING` rolls the transaction back. The upsert also writes the latest limit, so a plan change applies on the next turn.
+| Package               | Owns                                                                              | Created |
+| --------------------- | --------------------------------------------------------------------------------- | ------- |
+| `@dimah-agent/server` | `dimahAgent`, `handler`, `api.generate`, agents, tool allow-list, the plugin host | First   |
+| `@dimah-agent/usage`  | `usage()`, the ledger, the FumaDB schema, budget reads, release of expired holds  | First   |
+| `@dimah-agent/react`  | A browser surface `useChat` cannot cover                                          | Later   |
+| `@dimah-agent/cli`    | A starter worth maintaining                                                       | Later   |
+| Framework adapters    | A framework that cannot mount the `Response` from `handler`                       | Later   |
+| Another plugin        | A repeated job that does not fit `connect`, `policy`, or `toCredits`              | Later   |
 
-3. The hold becomes `liable`, and only then does `streamText` start.
-4. Settle from `totalUsage` (the sum of every step). Inside `onEnd`, `usage` is the last step only. `toCredits` converts that total. The unused remainder of the hold is released. Close the MCP client on the way out.
-5. If the process dies after the provider accepted the call and `totalUsage` never arrives, the full hold stays. Refunding it would erase spend that may already have happened. `releaseExpired` releases holds that are still pending: the provider was never called. The app runs it from a cron.
+No `@dimah-agent/core` until a browser client and the server must share a protocol. No unscoped `dimah-agent` package. The workspace root stays private and is named `dimah-agent-workspace`, so it does not collide with a package name. pnpm cannot have two workspace packages with one name.
 
-Rules:
+`@dimah-agent/usage` depends on `@dimah-agent/server` at the same release, the way `@dimah-s3/db` depends on `@dimah-s3/server`. Server does not import FumaDB, the usage plugin, React, or a framework.
 
-1. All budgets for the turn reserve together, or none do.
-2. A pending hold expires by releasing. A liable hold expires by keeping the full amount.
-3. Replay of `(subject, agent, userMessageId)` does not reserve twice.
-4. A storage error is a denial.
+The docs app is an `apps/` member and is built after these two packages work. Examples land when there is a call to show.
 
-## Tables
+## Who owns what
 
-- `usage_budget` — app-defined id, `used`, `limit`
-- `usage_hold` — idempotency key, subject, agent, status (`pending`, `liable`, `settled`, `released`), reserved and settled amounts, token counts, tool names offered and called
-- `usage_hold_budget` — each budget's share of a hold
+| Concern            | Server                                    | Usage plugin                          | App                                    |
+| ------------------ | ----------------------------------------- | ------------------------------------- | -------------------------------------- |
+| Subject            | Calls `resolveSubject`                    | Reads the subject the server resolved | Session, via Better Auth or otherwise  |
+| Model and provider | Holds the model the agent config passed   |                                       | Passes the model. Keys stay in the app |
+| Tools              | Enforces the allow-list on every step     |                                       | `policy` returns the names             |
+| MCP                | Calls `connect`, closes it on the way out |                                       | Builds the client                      |
+| Credits            | Starts the model only after plugins allow | Reserves, marks liable, settles       | `toCredits`, budget ids, limits        |
+| Tables             | None                                      | FumaDB schema                         | The database                           |
 
-The first database adapter is Postgres. An in-memory store exists for tests of the race. Do not ship a second ORM.
+Without the usage plugin, a turn still requires a subject and a known agent, and the server still filters tools. There is no ledger. An app that charges installs `usage()`. That is the same split as an upload without `db()` in dimah-s3.
 
-## Public surface of the first package
+## Plugins
 
-`createAgentGate`, `handler`, `api.generate`, `api.budget`, `api.releaseExpired`, the three tables, and the error codes. `handler` returns a standard `Response`, so a Next.js App Router route can export it directly.
+`plugins` is an array on the instance. A plugin may add hooks, error codes, schema, and methods on the instance. A plugin must not start the model. The server is the only place that calls `streamText` or `generateText`.
 
-Build output, when the package is added, follows the dimah-s3 library setup already in `tooling/`: tsdown for the JavaScript, `tsc` for declarations, then `tooling/tsdown-config/dts-extensions.mjs` so relative imports in `.d.ts` files carry `.js` extensions.
+Admission plugins run inside the one begin path, before the provider is called. An observe-only plugin must not be able to skip admission.
+
+`usage` is the first plugin and it lives in this repo. Write it against the host hooks so the slot is real. Do not publish a third-party plugin SDK (`definePlugin` for packages outside this repo) until a plugin outside this repo needs it. dimah-s3 grew that SDK after `db()` existed.
+
+## Usage plugin
+
+Settled rules. The SQL text, the FumaDB schema, the option names, and the HTTP statuses are Open.
+
+- Reserve every budget for the turn in one transaction, or reserve none.
+- A hold is `pending`, then `liable` immediately before the provider is called, then `settled` or `released`.
+- Settle from `totalUsage` (the sum of every step) through the app's `toCredits`. Inside an end callback, `usage` is the last step only.
+- A pending hold expires by releasing. A liable hold expires by keeping the full amount. A crash after the provider accepted the call is not a refund.
+- Replay of the same subject, agent, and user message does not reserve twice. The chat id is not a key: one chat has many turns. A body with no user message id is denied, otherwise every retry spends again.
+- A storage error denies the turn. It never allows one.
+- The app does not install `fumadb`. `@dimah-agent/usage` owns the schema and ships the Drizzle, Prisma, and Kysely adapters, the way `@dimah-s3/db` does.
+- FumaDB defines the tables and runs the transaction. The reserve write is SQL in that transaction: increase `used` only when `used + hold` still fits the limit. A generic upsert is not that write.
+- The first database is Postgres. An in-memory store exists for tests of the race. Do not promise MySQL or SQLite until the same statement is correct there.
+
+`releaseExpired` releases holds that are still pending: the provider was never called. The app runs it from a cron. It is a usage method, not a server method.
+
+## Build
+
+When a package is added, follow the dimah-s3 library setup already in `tooling/`: tsdown for the JavaScript, `tsc` for declarations, then `tooling/tsdown-config/dts-extensions.mjs` so relative imports in `.d.ts` files carry `.js` extensions.
+
+## Later
+
+Build in this order. Do not start a later row while the row above does not work.
+
+1. `@dimah-agent/server` and `@dimah-agent/usage`.
+2. The docs app, then examples, after a real call exists.
+3. Another plugin, when a job repeats and does not fit `connect`, `policy`, or `toCredits`.
+4. React, a CLI, or framework adapters, when the trigger in the package table is true.
 
 ## Open
 
-Not decided. Do not treat a guess as a decision. Discuss these against this file and then write the result here.
+Not decided. Discuss these against this file and write the result here.
 
-- HTTP status for each error code. Quota-before-stream as JSON is settled. The status number is not.
-- Which AI SDK 7 request field is the user message id. `useChat` sends one. Pin the field from the installed SDK, not from memory.
-- The `database` value: a `pg` / `postgres.js` pool, or a `transaction` callback the app already has. Whether a Drizzle table definition ships next to the SQL.
-- How `connect().close` runs when the client aborts the stream after the provider has started.
-- Whether `api.generate` ships in the same change as `handler`, or the HTTP door lands first. Both must call the same begin path whenever both exist.
+- Option names on `usage()`, including where `hold` lives, and the property path for budget reads and `releaseExpired` on the instance.
+- HTTP status for each error code. A quota refusal is JSON before any stream byte. The status number is not settled.
+- Which AI SDK 7 request field is the user message id. Pin it from the installed SDK, not from memory.
+- What `handler` returns when a replay finds a hold that is `pending`, `liable`, `settled`, or `released`.
+- Settlement when `toCredits(totalUsage)` is greater than the hold.
+- Whether each budget is charged the full hold, and the column layout of the FumaDB schema.
+- The reserve statement itself, and how it runs inside a FumaDB transaction.
+- Where `connect` sits relative to reserve, and how `close` runs when the client aborts after the provider has started.
+- Whether `api.generate` ships in the same change as `handler`. Both use the same begin path whenever both exist.
 - The docs app's stack. Decide when `apps/` gets a package, not before.

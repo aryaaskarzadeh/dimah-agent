@@ -1,13 +1,15 @@
 # Maintainer agent docs
 
-Not a map of the repo. The published package is not in the tree yet.
+Not a map of the repo. The packages are not in the tree yet.
 
 | Layer                             | Role                                                     |
 | --------------------------------- | -------------------------------------------------------- |
 | Root [AGENTS.md](../../AGENTS.md) | Always on. Invariants and how work is chosen.            |
 | This directory                    | The product decisions, and the checklists for a release. |
 
-If an agent can see it in source, it does not belong here. [architecture.md](./architecture.md) is the exception: it is the settled design for a package that does not exist yet. When the package lands, move anything that has become visible in code out of that file and leave the constraints.
+[architecture.md](./architecture.md) is the settled shape: server, usage plugin, and what comes later. Its Open section is the only place for a decision that is not made yet. When a decision becomes visible in code, delete it from that file and leave the constraint.
+
+Do not copy a dimah-s3 package this file does not name. React, a CLI, framework adapters, and a third-party plugin SDK wait for the triggers in the architecture.
 
 | File                                 | Read when                                               |
 | ------------------------------------ | ------------------------------------------------------- |

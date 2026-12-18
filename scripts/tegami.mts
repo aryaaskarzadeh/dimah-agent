@@ -4,7 +4,7 @@ import { runCli } from "tegami/cli";
 import { github } from "tegami/plugins/github";
 
 /**
- * Release lines by branch. `main` publishes `dimah-agent` on `latest`.
+ * Release lines by branch. `main` publishes the `@dimah-agent/*` group on `latest`.
  * A prerelease line adds its branch here with a `prerelease` identifier and
  * a dist-tag other than `latest`. See docs/agents/release.md.
  */
@@ -75,8 +75,8 @@ const paper = tegami({
       npm: { distTag: active.distTag },
     },
   },
-  // The private workspace root and tooling stay out. What remains is the
-  // published package, once it exists under packages/.
+  // The private workspace root and tooling stay out. What remains is
+  // @dimah-agent/server and @dimah-agent/usage, once they exist.
   packages: () => ({ group: "dimah-agent" }),
   ignore: ["dimah-agent-workspace", /^@workspace\//],
   npm: {

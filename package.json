@@ -1,7 +1,7 @@
 {
   "name": "dimah-agent-workspace",
   "private": true,
-  "description": "Workspace for dimah-agent. Not published. The npm package dimah-agent is added under packages/.",
+  "description": "Workspace for dimah-agent. Not published. Packages are @dimah-agent/server and @dimah-agent/usage.",
   "homepage": "https://github.com/dimah-kz/dimah-agent",
   "bugs": {
     "url": "https://github.com/dimah-kz/dimah-agent/issues"
