@@ -1,0 +1,64 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "examples/*"
+  - "tooling/*"
+
+catalog:
+  typescript: 7.1.2
+  eslint: ^10.17.0
+  "@eslint/js": ^10.0.1
+  "@vitest/eslint-plugin": ^1.6.28
+  eslint-config-prettier: ^10.2.0
+  eslint-plugin-import-x: ^4.20.3
+  eslint-plugin-regexp: ^3.3.3
+  eslint-plugin-turbo: ^2.11.17
+  eslint-plugin-unicorn: ^81.0.2
+  globals: ^17.15.0
+  typescript-eslint: ^8.76.0
+  prettier: ^3.10.3
+  prettier-plugin-packagejson: ^3.1.0
+  sherif: ^1.13.0
+  tegami: ^1.5.1
+  turbo: ^2.11.17
+  tsc-alias: ^1.9.12
+  tsdown: ^0.23.10
+  vitest: ^5.1.2
+  "@types/node": ^26.6.12
+
+minimumReleaseAge: 1440
+# Exact versions only, so later releases still wait out the age. Drop an
+# entry once that version is a day old.
+minimumReleaseAgeExclude:
+  # Released 2026-12-17. The catalog pins this compiler.
+  - typescript@7.1.2
+  - "@typescript/typescript-aix-ppc64@7.1.2"
+  - "@typescript/typescript-android-arm64@7.1.2"
+  - "@typescript/typescript-darwin-arm64@7.1.2"
+  - "@typescript/typescript-darwin-x64@7.1.2"
+  - "@typescript/typescript-freebsd-arm64@7.1.2"
+  - "@typescript/typescript-freebsd-x64@7.1.2"
+  - "@typescript/typescript-linux-arm@7.1.2"
+  - "@typescript/typescript-linux-arm64@7.1.2"
+  - "@typescript/typescript-linux-loong64@7.1.2"
+  - "@typescript/typescript-linux-mips64el@7.1.2"
+  - "@typescript/typescript-linux-ppc64@7.1.2"
+  - "@typescript/typescript-linux-riscv64@7.1.2"
+  - "@typescript/typescript-linux-s390x@7.1.2"
+  - "@typescript/typescript-linux-x64@7.1.2"
+  - "@typescript/typescript-netbsd-arm64@7.1.2"
+  - "@typescript/typescript-netbsd-x64@7.1.2"
+  - "@typescript/typescript-openbsd-arm64@7.1.2"
+  - "@typescript/typescript-openbsd-x64@7.1.2"
+  - "@typescript/typescript-sunos-x64@7.1.2"
+  - "@typescript/typescript-win32-arm64@7.1.2"
+  - "@typescript/typescript-win32-x64@7.1.2"
+
+engineStrict: true
+linkWorkspacePackages: true
+preferWorkspacePackages: true
+saveWorkspaceProtocol: true
+# tsdown publishes an agent skill. The bundler runs without it.
+permissions:
+  tsdown:
+    skills: false

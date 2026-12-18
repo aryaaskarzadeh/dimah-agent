@@ -1,0 +1,25 @@
+# Written by Tegami when it versions, never by hand.
+packages/*/CHANGELOG.md
+
+# Formatter / linter caches
+.eslintcache
+.prettiercache
+
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+.next/
+.source/
+out/
+build/
+.turbo/
+
+# Lockfile
+pnpm-lock.yaml
+
+# Coverage
+coverage/
+
+*.tsbuildinfo

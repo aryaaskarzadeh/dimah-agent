@@ -1,0 +1,40 @@
+# Release
+
+`dimah-agent` publishes on the npm `latest` dist-tag from `main`. Private workspace packages and `@workspace/*` tooling are ignored. The group is `dimah-agent` in `scripts/tegami.mts` (`syncBump`, `syncGitTag`).
+
+`main` is the only release line. Feature work branches from `main` and merges back. `scripts/tegami.mts` picks the line from `RELEASE_BRANCH`, then `GITHUB_BASE_REF`, then `GITHUB_REF_NAME`, and refuses to version or publish on a branch missing from `lines`.
+
+No package is published yet. The publish workflow is added with the first release of `dimah-agent`, named `publish.yml`, because `trustedPublish` in `scripts/tegami.mts` points at that filename. Do not invent a second workflow name.
+
+Prose: [changelog.md](./changelog.md). Do not edit `.tegami/publish-lock.yaml` or package `CHANGELOG.md` files.
+
+## When to add a changelog
+
+Add one when the published package changes behavior, public API, or build output:
+
+```bash
+pnpm tegami
+```
+
+Or write `.tegami/YYYY-MM-DD-slug.md` with `dimah-agent` in `packages`. Skip repo-only docs, CI, and tooling.
+
+## Bump types
+
+| Type  | When                                               |
+| ----- | -------------------------------------------------- |
+| patch | Fix, or an internal change with no consumer effect |
+| minor | Backward-compatible feature                        |
+| major | Breaking API, types, or consumer contract          |
+
+The maintainer picks the bump. A breaking change is a `major` and is listed under `#### Breaking changes`.
+
+## Before a version
+
+```bash
+pnpm build
+pnpm check-types
+pnpm lint
+pnpm test
+```
+
+After changelogs merge to `main`, `pnpm tegami ci` writes the lock, opens the version pull request, and publish runs from the workflow added with the first release.
