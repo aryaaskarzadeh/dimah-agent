@@ -20,6 +20,7 @@ pnpm test
 | Path           | What lands there                                     |
 | -------------- | ---------------------------------------------------- |
 | `packages/`    | `@dimah-agent/server` and `@dimah-agent/usage`       |
+| `examples/`    | The Next.js demo of a named-agent turn               |
 | `apps/`        | The docs app, after those packages                   |
 | `tooling/`     | Shared TypeScript, ESLint, Vitest, and tsdown config |
 | `docs/agents/` | Decisions and release checklists                     |

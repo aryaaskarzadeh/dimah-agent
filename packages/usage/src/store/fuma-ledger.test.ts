@@ -40,6 +40,36 @@ describe("postgres ledger", () => {
     });
   });
 
+  it("lets only one of two concurrent admits take the last credit", async () => {
+    const database = await openUsageDatabase();
+    close = database.close;
+    const ledger = createFumaLedger(database.client);
+    const admit = (messageId: string) =>
+      ledger.admit({
+        subjectId: "arya",
+        agent: "support",
+        userMessageId: messageId,
+        trigger: "submit-message",
+        quote,
+        now: new Date(),
+        pendingTtlMs: 60_000,
+      });
+
+    const results = await Promise.allSettled([
+      admit("race-a"),
+      admit("race-b"),
+    ]);
+    expect(
+      results.filter((result) => result.status === "fulfilled"),
+    ).toHaveLength(1);
+    expect(
+      results.filter((result) => result.status === "rejected"),
+    ).toHaveLength(1);
+    await expect(ledger.budget("arya:2026-12")).resolves.toMatchObject({
+      used: 80,
+    });
+  });
+
   it("settles above the hold and records the real spend", async () => {
     const database = await openUsageDatabase();
     close = database.close;

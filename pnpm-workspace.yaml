@@ -6,12 +6,23 @@ packages:
 
 catalog:
   better-call: 1.4.9
+  next: 16.5.3
+  react: 19.3.1
+  react-dom: 19.3.1
+  "@types/react": ^19.3.4
+  "@types/react-dom": ^19.3.0
+  tailwindcss: 4.3.3
   typescript: 7.1.2
   eslint: ^10.17.0
   "@eslint/js": ^10.0.1
+  "@eslint-react/eslint-plugin": ^5.30.9
+  "@stylistic/eslint-plugin": ^6.1.0
+  "@next/eslint-plugin-next": ^16.5.3
   "@vitest/eslint-plugin": ^1.6.28
   eslint-config-prettier: ^10.2.0
   eslint-plugin-import-x: ^4.20.3
+  eslint-plugin-jsx-a11y-x: ^0.2.1
+  eslint-plugin-react-hooks: ^7.1.1
   eslint-plugin-regexp: ^3.3.3
   eslint-plugin-turbo: ^2.11.17
   eslint-plugin-unicorn: ^81.0.2
@@ -54,6 +65,11 @@ minimumReleaseAgeExclude:
   - "@typescript/typescript-sunos-x64@7.1.2"
   - "@typescript/typescript-win32-arm64@7.1.2"
   - "@typescript/typescript-win32-x64@7.1.2"
+
+allowBuilds:
+  esbuild: true
+  sharp: true
+  unrs-resolver: true
 
 engineStrict: true
 linkWorkspacePackages: true

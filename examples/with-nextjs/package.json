@@ -1,0 +1,43 @@
+{
+  "name": "@dimah-agent/example-with-nextjs",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "next build",
+    "check-types": "next typegen && tsc --noEmit",
+    "dev": "next dev",
+    "lint": "eslint --cache --cache-strategy content --max-warnings 0",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@ai-sdk/react": "4.0.211",
+    "@base-ui/react": "^1.10.0",
+    "@dimah-agent/server": "workspace:*",
+    "@dimah-agent/usage": "workspace:*",
+    "@electric-sql/pglite": "^0.6.3",
+    "@shadcn/react": "^0.3.1",
+    "ai": "7.1.15",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
+    "kysely": "^0.29.9",
+    "lucide-react": "^1.94.0",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "shadcn": "^4.24.1",
+    "tw-animate-css": "^1.5.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@workspace/eslint-config": "workspace:*",
+    "@workspace/typescript-config": "workspace:*",
+    "babel-plugin-react-compiler": "1.0.0",
+    "eslint": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:"
+  }
+}
