@@ -1,0 +1,166 @@
+import { jsonSchema } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
+import { describe, expect, it } from "vitest";
+import { dimahAgent } from "./dimah-agent";
+import { AgentError } from "./error";
+import type { AgentPlugin } from "./plugin";
+
+function textModel(text: string) {
+  return new MockLanguageModelV4({
+    doGenerate: async () => ({
+      content: [{ type: "text", text }],
+      finishReason: { unified: "stop", raw: "stop" },
+      usage: {
+        inputTokens: { total: 3, noCache: 3, cacheRead: 0, cacheWrite: 0 },
+        outputTokens: { total: 2, text: 2, reasoning: 0 },
+      },
+      warnings: [],
+    }),
+    doStream: async () => ({
+      stream: new ReadableStream({
+        start(controller) {
+          controller.enqueue({ type: "stream-start", warnings: [] });
+          controller.enqueue({ type: "text-start", id: "t1" });
+          controller.enqueue({ type: "text-delta", id: "t1", delta: text });
+          controller.enqueue({ type: "text-end", id: "t1" });
+          controller.enqueue({
+            type: "finish",
+            finishReason: { unified: "stop", raw: "stop" },
+            usage: {
+              inputTokens: {
+                total: 3,
+                noCache: 3,
+                cacheRead: 0,
+                cacheWrite: 0,
+              },
+              outputTokens: { total: 2, text: 2, reasoning: 0 },
+            },
+          });
+          controller.close();
+        },
+      }),
+    }),
+  });
+}
+
+function chatRequest(agent = "support") {
+  return new Request(`https://app.test/api/agent/${agent}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      id: "chat-1",
+      trigger: "submit-message",
+      messages: [
+        {
+          id: "user-1",
+          role: "user",
+          parts: [{ type: "text", text: "hello" }],
+        },
+      ],
+    }),
+  });
+}
+
+describe("dimahAgent handler", () => {
+  it("denies a request with no subject before any stream byte", async () => {
+    const agents = dimahAgent({
+      resolveSubject: () => null,
+      agents: { support: { model: textModel("hi") } },
+    });
+    const response = await agents.handler(chatRequest());
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toMatchObject({
+      code: "SUBJECT_REQUIRED",
+    });
+  });
+
+  it("denies an unknown agent", async () => {
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: { support: { model: textModel("hi") } },
+    });
+    const response = await agents.handler(chatRequest("billing"));
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toMatchObject({
+      code: "AGENT_UNKNOWN",
+    });
+  });
+
+  it("streams a turn for a signed-in subject", async () => {
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: { support: { model: textModel("hello from the model") } },
+    });
+    const response = await agents.handler(chatRequest());
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    expect(body).toContain("hello from the model");
+  });
+
+  it("does not offer a tool the policy left out", async () => {
+    const model = textModel("ok");
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: {
+        support: {
+          model,
+          connect: () => ({
+            tools: {
+              search_code: {
+                description: "search",
+                inputSchema: jsonSchema({ type: "object", properties: {} }),
+              },
+              create_issue: {
+                description: "create",
+                inputSchema: jsonSchema({ type: "object", properties: {} }),
+              },
+            },
+          }),
+          policy: () => ({ tools: ["search_code"] }),
+        },
+      },
+    });
+    const response = await agents.handler(chatRequest());
+    expect(response.status).toBe(200);
+    await response.text();
+    const offered = model.doStreamCalls[0]?.tools?.map((tool) => tool.name);
+    expect(offered).toEqual(["search_code"]);
+  });
+
+  it("lets a plugin deny the turn before the model is called", async () => {
+    const model = textModel("nope");
+    const deny: AgentPlugin = {
+      id: "usage",
+      errorCodes: { QUOTA_EXCEEDED: 402 },
+      hooks: {
+        admit() {
+          throw new AgentError("QUOTA_EXCEEDED", 402);
+        },
+      },
+    };
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: { support: { model } },
+      plugins: [deny],
+    });
+    const response = await agents.handler(chatRequest());
+    expect(response.status).toBe(402);
+    expect(model.doStreamCalls).toHaveLength(0);
+  });
+});
+
+describe("dimahAgent api.generate", () => {
+  it("runs the same admission path and returns text", async () => {
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: { support: { model: textModel("generated") } },
+    });
+    const result = await agents.api.generate({
+      agent: "support",
+      subject: { id: "arya" },
+      prompt: "hello",
+      idempotencyKey: "job-1",
+    });
+    expect(result.text).toBe("generated");
+  });
+});

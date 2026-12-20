@@ -1,6 +1,6 @@
 # Maintainer agent docs
 
-Not a map of the repo. The packages are not in the tree yet.
+Not a map of the repo. The packages live under `packages/`.
 
 | Layer                             | Role                                                     |
 | --------------------------------- | -------------------------------------------------------- |

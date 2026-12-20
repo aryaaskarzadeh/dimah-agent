@@ -1,0 +1,106 @@
+import { dimahAgent } from "@dimah-agent/server";
+import { MockLanguageModelV4 } from "ai/test";
+import { describe, expect, it } from "vitest";
+import { createMemoryLedger } from "./memory-ledger";
+import { usage } from "./usage";
+
+function model() {
+  return new MockLanguageModelV4({
+    doStream: async () => ({
+      stream: new ReadableStream({
+        start(controller) {
+          controller.enqueue({ type: "stream-start", warnings: [] });
+          controller.enqueue({ type: "text-start", id: "t1" });
+          controller.enqueue({ type: "text-delta", id: "t1", delta: "ok" });
+          controller.enqueue({ type: "text-end", id: "t1" });
+          controller.enqueue({
+            type: "finish",
+            finishReason: { unified: "stop", raw: "stop" },
+            usage: {
+              inputTokens: {
+                total: 4,
+                noCache: 4,
+                cacheRead: 0,
+                cacheWrite: 0,
+              },
+              outputTokens: { total: 1, text: 1, reasoning: 0 },
+            },
+          });
+          controller.close();
+        },
+      }),
+    }),
+  });
+}
+
+function request(messageId: string) {
+  return new Request("https://app.test/api/agent/support", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      trigger: "submit-message",
+      messages: [
+        {
+          id: messageId,
+          role: "user",
+          parts: [{ type: "text", text: "hello" }],
+        },
+      ],
+    }),
+  });
+}
+
+describe("usage plugin", () => {
+  it("refuses the turn before the stream when the hold does not fit", async () => {
+    const ledger = createMemoryLedger();
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: { support: { model: model() } },
+      plugins: [
+        usage({
+          ledger,
+          quote: () => ({
+            hold: 80,
+            budgets: [{ id: "arya:month", limit: 50 }],
+          }),
+          toCredits: () => 10,
+        }),
+      ],
+    });
+
+    const response = await agents.handler(request("user-1"));
+    expect(response.status).toBe(402);
+    await expect(response.json()).resolves.toMatchObject({
+      code: "QUOTA_EXCEEDED",
+    });
+    await expect(ledger.budget("arya:month")).resolves.toMatchObject({
+      used: 0,
+    });
+  });
+
+  it("settles a finished stream from provider usage", async () => {
+    const ledger = createMemoryLedger();
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: { support: { model: model() } },
+      plugins: [
+        usage({
+          ledger,
+          quote: () => ({
+            hold: 80,
+            budgets: [{ id: "arya:month", limit: 100 }],
+          }),
+          toCredits: ({ usage: tokens }) =>
+            (tokens.inputTokens ?? 0) + (tokens.outputTokens ?? 0) * 4,
+        }),
+      ],
+    });
+
+    const response = await agents.handler(request("user-2"));
+    expect(response.status).toBe(200);
+    await response.text();
+    await expect(ledger.budget("arya:month")).resolves.toMatchObject({
+      used: 8,
+    });
+  });
+});

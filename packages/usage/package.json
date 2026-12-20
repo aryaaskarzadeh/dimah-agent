@@ -1,0 +1,107 @@
+{
+  "name": "@dimah-agent/usage",
+  "version": "0.0.0",
+  "description": "Usage plugin for dimah-agent: reserve credits before a turn, settle from provider usage, on Drizzle, Prisma, or Kysely.",
+  "keywords": [
+    "ai",
+    "ai-sdk",
+    "agent",
+    "usage",
+    "credits",
+    "quota",
+    "drizzle",
+    "prisma",
+    "kysely",
+    "fumadb",
+    "typescript",
+    "dimah-agent",
+    "dimah-agent-plugin"
+  ],
+  "homepage": "https://github.com/dimah-kz/dimah-agent",
+  "bugs": {
+    "url": "https://github.com/dimah-kz/dimah-agent/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dimah-kz/dimah-agent.git",
+    "directory": "packages/usage"
+  },
+  "license": "MIT",
+  "author": "dimah",
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./cli": {
+      "types": "./dist/cli.d.ts",
+      "default": "./dist/cli.js"
+    },
+    "./adapters/drizzle": {
+      "types": "./dist/adapters/drizzle.d.ts",
+      "default": "./dist/adapters/drizzle.js"
+    },
+    "./adapters/kysely": {
+      "types": "./dist/adapters/kysely.d.ts",
+      "default": "./dist/adapters/kysely.js"
+    },
+    "./adapters/prisma": {
+      "types": "./dist/adapters/prisma.d.ts",
+      "default": "./dist/adapters/prisma.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown && tsc --emitDeclarationOnly -p tsconfig.build.json && tsc-alias && node ../../tooling/tsdown-config/dts-extensions.mjs",
+    "check-types": "tsc --noEmit",
+    "lint": "eslint --cache --cache-strategy content --max-warnings 0",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "fumadb": "~0.9.1"
+  },
+  "devDependencies": {
+    "@dimah-agent/server": "workspace:*",
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/node": "catalog:",
+    "@workspace/eslint-config": "workspace:*",
+    "@workspace/tsdown-config": "workspace:*",
+    "@workspace/typescript-config": "workspace:*",
+    "@workspace/vitest-config": "workspace:*",
+    "ai": "7.1.15",
+    "eslint": "catalog:",
+    "kysely": "^0.29.9",
+    "tsc-alias": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@dimah-agent/server": "0.0.0",
+    "@prisma/client": "^6.0.0 || ^7.0.0",
+    "drizzle-orm": ">=1.0.0-rc.5 <2.0.0",
+    "kysely": "^0.29.8"
+  },
+  "peerDependenciesMeta": {
+    "@prisma/client": {
+      "optional": true
+    },
+    "drizzle-orm": {
+      "optional": true
+    },
+    "kysely": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

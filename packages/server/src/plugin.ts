@@ -1,0 +1,67 @@
+import type { LanguageModelUsage } from "ai";
+
+/** The caller the app resolved. `id` is the only field the library reads. */
+export interface AgentSubject {
+  id: string;
+}
+
+export type TurnTrigger = "submit-message" | "regenerate-message" | "generate";
+
+/** Shared by every plugin hook for one turn. */
+export interface TurnContext<Subject extends AgentSubject = AgentSubject> {
+  subject: Subject;
+  agent: string;
+  userMessageId: string;
+  trigger: TurnTrigger;
+  request?: Request;
+}
+
+export interface SettleContext<
+  Subject extends AgentSubject = AgentSubject,
+> extends TurnContext<Subject> {
+  /** Sum of every step. In AI SDK 7.1 this is `usage` on the end event. */
+  usage: LanguageModelUsage;
+}
+
+/**
+ * A plugin may admit, settle, or observe a turn. It must not start the model.
+ * `api` is mounted on the instance under `id`.
+ */
+export interface AgentPlugin<Subject extends AgentSubject = AgentSubject> {
+  id: string;
+  errorCodes?: Readonly<Record<string, number>>;
+  api?: object;
+  hooks?: {
+    /** Runs before the provider. Throw `AgentError` to deny the turn. */
+    admit?: (ctx: TurnContext<Subject>) => Promise<void> | void;
+    /** Runs immediately before `streamText` or `generateText`. */
+    beforeProvider?: (ctx: TurnContext<Subject>) => Promise<void> | void;
+    /** Provider usage arrived. */
+    settle?: (ctx: SettleContext<Subject>) => Promise<void> | void;
+    /** The provider was never called. Release anything `admit` reserved. */
+    release?: (ctx: TurnContext<Subject>) => Promise<void> | void;
+    /**
+     * The provider was called and usage never arrived.
+     * A reservation stays charged.
+     */
+    abandon?: (ctx: TurnContext<Subject>) => Promise<void> | void;
+  };
+}
+
+type PluginApi<Plugin> = Plugin extends {
+  id: infer Id extends string;
+  api: infer Api;
+}
+  ? { [Key in Id]: Api }
+  : unknown;
+
+/** Methods contributed by the installed plugins, keyed by plugin id. */
+export type PluginApis<
+  Plugins extends readonly { id: string; api?: object }[],
+> = UnionToIntersection<PluginApi<Plugins[number]>>;
+
+type UnionToIntersection<Union> = (
+  Union extends unknown ? (value: Union) => void : never
+) extends (value: infer Intersection) => void
+  ? Intersection
+  : never;

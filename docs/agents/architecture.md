@@ -37,7 +37,7 @@ Do not build an agent loop, a second chat protocol, an MCP client, an OAuth serv
 
 ## Shape
 
-One instance, created once in the app. Sketch of the call, not the option names (those are Open):
+One instance, created once in the app.
 
 ```ts
 export const agents = dimahAgent({
@@ -58,12 +58,17 @@ export const agents = dimahAgent({
   },
   plugins: [
     usage({
-      client, // FumaDB client the usage package builds from the app's database
-      toCredits(totalUsage) {
-        // App turns provider usage into an integer.
+      client, // AgentUsage.client(adapter). The app does not install fumadb.
+      quote({ subject, agent }) {
+        return {
+          hold: 200,
+          budgets: [
+            { id: monthBudget(subject.id), limit: plan.monthlyCredits },
+          ],
+        };
       },
-      budgets({ subject }) {
-        // Budget ids and limits. The app owns the plan numbers.
+      toCredits({ usage }) {
+        return (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0) * 4;
       },
     }),
   ],
@@ -73,8 +78,9 @@ export const agents = dimahAgent({
 export const POST = agents.handler;
 ```
 
-- `handler(request) → Response`. The agent name comes from the URL (`/api/agent/support`). The body is the AI SDK chat body. The response is the AI SDK UI message stream, or a JSON error before any stream byte.
-- `api.generate` is the in-process call for a job. It uses the same begin path as `handler`. A job must not fake a `Request` and must not call `streamText` on its own.
+- `handler(request) → Response`. The agent name is the last path segment (`/api/agent/support`). The body is the AI SDK chat body. The response is the AI SDK UI message stream, or a JSON error before any stream byte.
+- `api.generate({ agent, subject, prompt, idempotencyKey })` is the in-process call for a job. It uses the same begin path as `handler`. A job must not fake a `Request` and must not call `streamText` on its own.
+- `agents.usage.budget({ id })` and `agents.usage.releaseExpired()` are the usage plugin's methods.
 - The browser stays on `useChat`.
 
 `connect` attaches the MCP credential. The library does not see a raw token and does not store one. `policy` returns the allow-list. The server deletes every other tool before the model call. `activeTools` alone is not enough: `prepareStep` can turn a tool back on in a later step. If the app supplies `prepareStep`, the server wraps it and intersects the allow-list on every step.
@@ -127,17 +133,23 @@ Admission plugins run inside the one begin path, before the provider is called. 
 
 ## Usage plugin
 
-Settled rules. The SQL text, the FumaDB schema, the option names, and the HTTP statuses are Open.
+Settled rules.
 
 - Reserve every budget for the turn in one transaction, or reserve none.
 - A hold is `pending`, then `liable` immediately before the provider is called, then `settled` or `released`.
-- Settle from `totalUsage` (the sum of every step) through the app's `toCredits`. Inside an end callback, `usage` is the last step only.
+- Settle from the end event's `usage`, which in AI SDK 7.1 is the sum of every step. `totalUsage` is the deprecated alias of that same sum. `toCredits` turns it into an integer.
 - A pending hold expires by releasing. A liable hold expires by keeping the full amount. A crash after the provider accepted the call is not a refund.
-- Replay of the same subject, agent, and user message does not reserve twice. The chat id is not a key: one chat has many turns. A body with no user message id is denied, otherwise every retry spends again.
+- The chat id is not a key: one chat has many turns. A body with no user message id is denied, otherwise every retry spends again.
 - A storage error denies the turn. It never allows one.
 - The app does not install `fumadb`. `@dimah-agent/usage` owns the schema and ships the Drizzle, Prisma, and Kysely adapters, the way `@dimah-s3/db` does.
-- FumaDB defines the tables and runs the transaction. The reserve write is SQL in that transaction: increase `used` only when `used + hold` still fits the limit. A generic upsert is not that write.
-- The first database is Postgres. An in-memory store exists for tests of the race. Do not promise MySQL or SQLite until the same statement is correct there.
+- FumaDB defines the tables and runs the transaction. The reserve write is a conditional increment in that transaction: `used` increases by `hold` only when `used <= limit - hold`. A generic upsert is not that write.
+- Each budget is charged the full hold. Budgets are not a split of one sum.
+- A replay of `submit-message` or `generate` against a settled hold is `TURN_SETTLED`. `regenerate-message` after settle reserves again. A hold that is still `pending` or `liable` is `TURN_IN_PROGRESS`. A `released` hold may be reserved again.
+- The user message id is the `id` of the last `user` message in `messages`. `body.id` is the chat id. The top-level `messageId` is unset on a normal send.
+- `connect` runs after reserve. A `connect` failure releases a hold that is still `pending`. After the provider has started, an abort keeps the hold until usage arrives or `releaseExpired` keeps the full amount.
+- Settlement writes `used = used - reserved + actual`, even when `actual` is greater than the hold or the result passes `limit`.
+- HTTP: `SUBJECT_REQUIRED` 401, `AGENT_UNKNOWN` 404, `MESSAGE_ID_REQUIRED` 400, `QUOTA_EXCEEDED` 402, `TURN_IN_PROGRESS` 409, `TURN_SETTLED` 409, `STORE_UNAVAILABLE` 503.
+- The first database is Postgres. An in-memory ledger exists for tests of the race. Do not promise MySQL or SQLite until the same conditional increment is correct there.
 
 `releaseExpired` releases holds that are still pending: the provider was never called. The app runs it from a cron. It is a usage method, not a server method.
 
@@ -158,13 +170,4 @@ Build in this order. Do not start a later row while the row above does not work.
 
 Not decided. Discuss these against this file and write the result here.
 
-- Option names on `usage()`, including where `hold` lives, and the property path for budget reads and `releaseExpired` on the instance.
-- HTTP status for each error code. A quota refusal is JSON before any stream byte. The status number is not settled.
-- Which AI SDK 7 request field is the user message id. Pin it from the installed SDK, not from memory.
-- What `handler` returns when a replay finds a hold that is `pending`, `liable`, `settled`, or `released`.
-- Settlement when `toCredits(totalUsage)` is greater than the hold.
-- Whether each budget is charged the full hold, and the column layout of the FumaDB schema.
-- The reserve statement itself, and how it runs inside a FumaDB transaction.
-- Where `connect` sits relative to reserve, and how `close` runs when the client aborts after the provider has started.
-- Whether `api.generate` ships in the same change as `handler`. Both use the same begin path whenever both exist.
 - The docs app's stack. Decide when `apps/` gets a package, not before.

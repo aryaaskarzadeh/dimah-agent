@@ -1,8 +1,8 @@
 # packages/
 
-Published libraries. This directory is empty on purpose.
+Published libraries.
 
-The first two packages are `@dimah-agent/server` and `@dimah-agent/usage`. The workspace root is named `dimah-agent-workspace` and stays private. Do not publish an unscoped `dimah-agent` package. pnpm rejects two workspace packages with the same name.
+The packages are `@dimah-agent/server` and `@dimah-agent/usage`. The workspace root is named `dimah-agent-workspace` and stays private. Do not publish an unscoped `dimah-agent` package. pnpm rejects two workspace packages with the same name.
 
 Read [docs/agents/architecture.md](../docs/agents/architecture.md) before adding either package. Server does not import the usage plugin. Usage peers on server. Do not add React, a CLI, or a `core` package until that file says the trigger is met.
 
