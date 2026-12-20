@@ -2,6 +2,7 @@ import { createGenerate, type GenerateInput } from "./api/generate";
 import { createHandler } from "./http/handler";
 import { applyPlugins } from "./plugin/apply-plugins";
 import type { AgentPlugin, AgentSubject, PluginApis } from "./plugin/types";
+import { DEFAULT_MAX_REQUEST_BODY_SIZE } from "./http/body";
 import type { AgentDefinition, GenerateOutcome } from "./turn/begin";
 
 export interface DimahAgentOptions<
@@ -13,6 +14,8 @@ export interface DimahAgentOptions<
   }) => Promise<Subject | null> | Subject | null;
   agents: Record<string, AgentDefinition<Subject>>;
   plugins?: Plugins;
+  /** Chat body cap in bytes. Defaults to 1 MiB. */
+  maxRequestBodySize?: number;
 }
 
 export type DimahAgent<
@@ -34,12 +37,18 @@ export function dimahAgent<
 >(options: DimahAgentOptions<Subject, Plugins>): DimahAgent<Subject, Plugins> {
   const plugins = options.plugins ?? ([] as unknown as Plugins);
   const applied = applyPlugins(plugins);
+  const maxRequestBodySize =
+    options.maxRequestBodySize ?? DEFAULT_MAX_REQUEST_BODY_SIZE;
+  if (!Number.isSafeInteger(maxRequestBodySize) || maxRequestBodySize <= 0) {
+    throw new Error("maxRequestBodySize must be a positive integer.");
+  }
 
   return {
     handler: createHandler({
       resolveSubject: options.resolveSubject,
       agents: options.agents,
       plugins,
+      maxRequestBodySize,
     }),
     api: {
       generate: createGenerate({

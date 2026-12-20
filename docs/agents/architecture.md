@@ -78,7 +78,7 @@ export const agents = dimahAgent({
 export const POST = agents.handler;
 ```
 
-- `handler(request) → Response`. The agent name is the last path segment (`/api/agent/support`). The body is the AI SDK chat body. The response is the AI SDK UI message stream, or a JSON error before any stream byte.
+- `handler(request) → Response`. The agent name is the last path segment (`/api/agent/support`). The body must be `application/json` and at most `maxRequestBodySize` bytes (default 1 MiB). Messages are checked with the AI SDK `validateUIMessages`. The response is the AI SDK UI message stream, or a JSON error before any stream byte.
 - `api.generate({ agent, subject, prompt, idempotencyKey })` is the in-process call for a job. It uses the same begin path as `handler`. A job must not fake a `Request` and must not call `streamText` on its own.
 - `agents.usage.budget({ id })` and `agents.usage.releaseExpired()` are the usage plugin's methods.
 - The browser stays on `useChat`.
@@ -146,9 +146,9 @@ Settled rules.
 - Each budget is charged the full hold. Budgets are not a split of one sum.
 - A replay of `submit-message` or `generate` against a settled hold is `TURN_SETTLED`. `regenerate-message` after settle reserves again. A hold that is still `pending` or `liable` is `TURN_IN_PROGRESS`. A `released` hold may be reserved again.
 - The user message id is the `id` of the last `user` message in `messages`. `body.id` is the chat id. The top-level `messageId` is unset on a normal send.
-- `connect` runs after reserve. A `connect` failure releases a hold that is still `pending`. After the provider has started, an abort keeps the hold until usage arrives or `releaseExpired` keeps the full amount.
+- `connect` runs after reserve. A `connect` failure releases a hold that is still `pending`. An abort settles from the finished steps when those steps reported tokens. An abort with no finished step keeps the hold until `releaseExpired` keeps the full amount.
 - Settlement writes `used = used - reserved + actual`, even when `actual` is greater than the hold or the result passes `limit`.
-- HTTP: `SUBJECT_REQUIRED` 401, `AGENT_UNKNOWN` 404, `MESSAGE_ID_REQUIRED` 400, `QUOTA_EXCEEDED` 402, `TURN_IN_PROGRESS` 409, `TURN_SETTLED` 409, `STORE_UNAVAILABLE` 503.
+- HTTP: `SUBJECT_REQUIRED` 401, `AGENT_UNKNOWN` 404, `MESSAGE_ID_REQUIRED` 400, `INVALID_BODY` 400, `REQUEST_TOO_LARGE` 413, `UNSUPPORTED_MEDIA_TYPE` 415, `QUOTA_EXCEEDED` 402, `TURN_IN_PROGRESS` 409, `TURN_SETTLED` 409, `STORE_UNAVAILABLE` 503.
 - The first database is Postgres. An in-memory ledger exists for tests of the race. Do not promise MySQL or SQLite until the same conditional increment is correct there.
 
 `releaseExpired` releases holds that are still pending: the provider was never called. The app runs it from a cron. It is a usage method, not a server method.

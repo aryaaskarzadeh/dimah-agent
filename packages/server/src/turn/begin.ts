@@ -81,12 +81,23 @@ export async function begin<Subject extends AgentSubject>(
   let liable = false;
   let connection: AgentConnection | undefined;
 
+  let closed = false;
   const close = async () => {
+    if (closed) return;
+    closed = true;
     try {
       await connection?.close?.();
     } catch {
       // Closing MCP must not hide the turn result.
     }
+  };
+
+  let finished = false;
+  const settleOnce = async (usage: LanguageModelUsage) => {
+    if (finished) return;
+    finished = true;
+    await runSettle(input.plugins, ctx, usage);
+    liable = false;
   };
 
   try {
@@ -143,15 +154,19 @@ export async function begin<Subject extends AgentSubject>(
       abortSignal: input.request?.signal,
       onEnd: async (event) => {
         try {
-          await runSettle(input.plugins, ctx, event.usage);
-          liable = false;
+          await settleOnce(event.usage);
         } finally {
           await close();
         }
       },
-      onAbort: async () => {
-        // The provider may already have accepted the call. Keep the hold.
-        await close();
+      onAbort: async (event) => {
+        try {
+          const usage = usageFromSteps(event.steps);
+          if (usage) await settleOnce(usage);
+          // No finished step: the provider may still have accepted the call.
+        } finally {
+          await close();
+        }
       },
       onError: async () => {
         await close();
@@ -171,6 +186,40 @@ export async function begin<Subject extends AgentSubject>(
     if (isAgentError(error)) throw error;
     throw error;
   }
+}
+
+function usageFromSteps(
+  steps: readonly { usage: LanguageModelUsage }[],
+): LanguageModelUsage | null {
+  if (steps.length === 0) return null;
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let sawTokens = false;
+  for (const step of steps) {
+    if (step.usage.inputTokens !== undefined) {
+      inputTokens += step.usage.inputTokens;
+      sawTokens = true;
+    }
+    if (step.usage.outputTokens !== undefined) {
+      outputTokens += step.usage.outputTokens;
+      sawTokens = true;
+    }
+  }
+  if (!sawTokens) return null;
+  return {
+    inputTokens,
+    outputTokens,
+    totalTokens: inputTokens + outputTokens,
+    inputTokenDetails: {
+      noCacheTokens: undefined,
+      cacheReadTokens: undefined,
+      cacheWriteTokens: undefined,
+    },
+    outputTokenDetails: {
+      textTokens: undefined,
+      reasoningTokens: undefined,
+    },
+  };
 }
 
 export function asAgentError(error: unknown): AgentError {

@@ -127,6 +127,57 @@ describe("dimahAgent handler", () => {
     expect(offered).toEqual(["search_code"]);
   });
 
+  it("rejects a body that is not JSON", async () => {
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: { support: { model: textModel("hi") } },
+    });
+    const response = await agents.handler(
+      new Request("https://app.test/api/agent/support", {
+        method: "POST",
+        headers: { "content-type": "text/plain" },
+        body: "hello",
+      }),
+    );
+    expect(response.status).toBe(415);
+    await expect(response.json()).resolves.toMatchObject({
+      code: "UNSUPPORTED_MEDIA_TYPE",
+    });
+  });
+
+  it("rejects a body over the size cap", async () => {
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: { support: { model: textModel("hi") } },
+      maxRequestBodySize: 32,
+    });
+    const response = await agents.handler(chatRequest());
+    expect(response.status).toBe(413);
+    await expect(response.json()).resolves.toMatchObject({
+      code: "REQUEST_TOO_LARGE",
+    });
+  });
+
+  it("rejects messages that are not UI messages", async () => {
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: { support: { model: textModel("hi") } },
+    });
+    const response = await agents.handler(
+      new Request("https://app.test/api/agent/support", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          messages: [{ id: "user-1", role: "user" }],
+        }),
+      }),
+    );
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      code: "INVALID_BODY",
+    });
+  });
+
   it("lets a plugin deny the turn before the model is called", async () => {
     const model = textModel("nope");
     const deny: AgentPlugin = {
