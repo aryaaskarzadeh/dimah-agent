@@ -55,9 +55,10 @@ export function dimahAgent<
       resolveSubject: options.resolveSubject,
       agents: options.agents,
       plugins,
+      pluginEndpoints: applied.endpoints,
       maxRequestBodySize,
     }),
-    routes: publicRoutes(basePath),
+    routes: publicRoutes(basePath, applied.routes),
     api: {
       generate: createGenerate({
         agents: options.agents,

@@ -16,7 +16,7 @@ Source layout follows the same split as dimah-s3, sized to this library:
 | `src/http/`          | The better-call router, the turn route, and the chat request. |
 | `src/api/`           | `api.generate`. Same begin path as the handler.               |
 | `src/turn/`          | The one path that filters tools and calls the model.          |
-| `src/plugin/`        | The plugin contract and the merge at startup.                 |
+| `src/plugin/`        | The plugin contract, including endpoints, and the merge.      |
 | `src/error.ts`       | `AgentError` and the server error codes.                      |
 
 `@dimah-agent/usage`

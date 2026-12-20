@@ -1,4 +1,5 @@
 import type { LanguageModelUsage } from "ai";
+import type { Endpoint } from "better-call";
 
 /** The caller the app resolved. `id` is the only field the library reads. */
 export interface AgentSubject {
@@ -23,14 +24,27 @@ export interface SettleContext<
   usage: LanguageModelUsage;
 }
 
+/** What a plugin endpoint handler receives after the subject is resolved. */
+export interface PluginEndpointContext<
+  Subject extends AgentSubject = AgentSubject,
+> {
+  request: Request;
+  subject: Subject;
+  query: Record<string, unknown>;
+  body: unknown;
+  params: Record<string, string>;
+}
+
 /**
- * A plugin may admit, settle, or observe a turn. It must not start the model.
- * `api` is mounted on the instance under `id`.
+ * A plugin may admit, settle, or observe a turn, and may add HTTP endpoints.
+ * It must not start the model. `api` is mounted on the instance under `id`.
+ * Each endpoint path sits under `/{id}/`.
  */
 export interface AgentPlugin<Subject extends AgentSubject = AgentSubject> {
   id: string;
   errorCodes?: Readonly<Record<string, number>>;
   api?: object;
+  endpoints?: Readonly<Record<string, Endpoint>>;
   hooks?: {
     /** Runs before the provider. Throw `AgentError` to deny the turn. */
     admit?: (ctx: TurnContext<Subject>) => Promise<void> | void;

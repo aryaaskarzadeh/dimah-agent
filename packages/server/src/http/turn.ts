@@ -24,6 +24,7 @@ export async function runTurn<Subject extends AgentSubject>(options: {
   if (!agent) {
     throw agentError("AGENT_UNKNOWN", `Unknown agent: ${agentName}`);
   }
+  // The router already capped the body. Read the capped text here.
   const body = await readChatBody(options.request, options.maxRequestBodySize);
   if (body.trigger === "resume-stream") {
     throw agentError(

@@ -126,7 +126,9 @@ Without the usage plugin, a turn still requires a subject and a known agent, and
 
 ## Plugins
 
-`plugins` is an array on the instance. A plugin may add hooks, error codes, schema, and methods on the instance. A plugin must not start the model. The server is the only place that calls `streamText` or `generateText`.
+`plugins` is an array on the instance. A plugin may add hooks, error codes, methods, and HTTP endpoints. A plugin must not start the model. The server is the only place that calls `streamText` or `generateText`.
+
+A plugin endpoint is created with `createAgentEndpoint`. Its path sits under `/{pluginId}/`, the same rule as dimah-s3. The router mounts it beside the turn route. The subject is resolved before the endpoint handler runs. `agents.routes` lists the turn route and every plugin route.
 
 Admission plugins run inside the one begin path, before the provider is called. An observe-only plugin must not be able to skip admission.
 

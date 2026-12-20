@@ -63,7 +63,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "fumadb": "~0.9.1"
+    "fumadb": "~0.9.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@dimah-agent/server": "workspace:*",

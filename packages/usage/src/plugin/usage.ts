@@ -7,6 +7,7 @@ import {
 import { createFumaLedger } from "../store/fuma-ledger";
 import type { AgentUsageClient } from "../fuma-db";
 import type { UsageLedger, UsageQuote } from "../store/ledger";
+import { usageEndpoints } from "./endpoints";
 
 const DEFAULT_PENDING_TTL_MS = 15 * 60 * 1000;
 const DEFAULT_LIABLE_TTL_MS = 60 * 60 * 1000;
@@ -29,6 +30,14 @@ export interface UsageOptions<Subject extends AgentSubject = AgentSubject> {
   }) => UsageQuote | Promise<UsageQuote>;
   pendingTtlMs?: number;
   liableTtlMs?: number;
+  /**
+   * Who may read a budget over HTTP. The in-process `budget()` call does not
+   * use this check.
+   */
+  canReadBudget: (input: {
+    subject: Subject;
+    id: string;
+  }) => boolean | Promise<boolean>;
 }
 
 export interface UsageApi {
@@ -67,14 +76,22 @@ export function usage<Subject extends AgentSubject = AgentSubject>(
   const pendingTtlMs = options.pendingTtlMs ?? DEFAULT_PENDING_TTL_MS;
   const liableTtlMs = options.liableTtlMs ?? DEFAULT_LIABLE_TTL_MS;
 
+  const api = {
+    budget: ({ id }: { id: string }) => ledger.budget(id),
+    releaseExpired: ({ now }: { now?: Date } = {}) =>
+      ledger.releaseExpired(now ?? new Date(), liableTtlMs),
+  };
+
   return {
     id: "usage",
     errorCodes: USAGE_ERROR_STATUS,
-    api: {
-      budget: ({ id }) => ledger.budget(id),
-      releaseExpired: ({ now } = {}) =>
-        ledger.releaseExpired(now ?? new Date(), liableTtlMs),
-    },
+    api,
+    endpoints: usageEndpoints(api, (input) =>
+      options.canReadBudget({
+        subject: input.subject as Subject,
+        id: input.id,
+      }),
+    ),
     hooks: {
       async admit(ctx) {
         const quote = await options.quote({

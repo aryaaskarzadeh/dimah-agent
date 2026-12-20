@@ -12,6 +12,11 @@ export type {
 } from "./turn/begin";
 export { AgentError, SERVER_ERROR_STATUS, type ServerErrorCode } from "./error";
 export { AGENT_ROUTES, type AgentRoute } from "./http/routes";
+export {
+  createAgentEndpoint,
+  type AgentEndpointMethod,
+  type AgentEndpointOptions,
+} from "./http/create-endpoint";
 export type {
   AgentPlugin,
   AgentSubject,

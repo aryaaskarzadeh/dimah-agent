@@ -1,7 +1,8 @@
-import { createEndpoint, createRouter } from "better-call";
+import { createEndpoint, createRouter, type Endpoint } from "better-call";
 import { asAgentError, type AgentDefinition } from "../turn/begin";
 import { agentError, errorResponse } from "../error";
 import type { AgentPlugin, AgentSubject } from "../plugin/types";
+import { readCappedBody } from "./body";
 import { AGENT_ROUTES } from "./routes";
 import { runTurn } from "./turn";
 
@@ -12,6 +13,7 @@ export function createAgentRouter<Subject extends AgentSubject>(options: {
   }) => Promise<Subject | null> | Subject | null;
   agents: Record<string, AgentDefinition<Subject>>;
   plugins: readonly AgentPlugin<Subject>[];
+  pluginEndpoints: Record<string, Endpoint>;
   maxRequestBodySize: number;
 }): (request: Request) => Promise<Response> {
   const turn = createEndpoint(
@@ -40,10 +42,26 @@ export function createAgentRouter<Subject extends AgentSubject>(options: {
   );
 
   const router = createRouter(
-    { turn },
+    { turn, ...options.pluginEndpoints },
     {
       basePath: options.basePath,
+      allowedMediaTypes: ["application/json"],
       openapi: { disabled: true },
+      routerContext: {
+        resolveSubject: options.resolveSubject,
+      },
+      onRequest: async (request) => {
+        if (request.method === "GET" || request.method === "DELETE") {
+          return request;
+        }
+        const text = await readCappedBody(request, options.maxRequestBodySize);
+        return new Request(request.url, {
+          method: request.method,
+          headers: request.headers,
+          body: text,
+          signal: request.signal,
+        });
+      },
       onError: (error) => errorResponse(asAgentError(error)),
     },
   );

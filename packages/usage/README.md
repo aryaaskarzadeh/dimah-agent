@@ -23,9 +23,12 @@ export const agents = dimahAgent({
       }),
       toCredits: ({ usage }) =>
         (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0) * 4,
+      canReadBudget: ({ subject, id }) => id === `month:${subject.id}`,
     }),
   ],
 });
 ```
+
+`GET /api/agent/usage/budget?id=` returns the budget when `canReadBudget` allows it. `agents.usage.budget({ id })` stays the in-process call and does not use that check.
 
 The app does not install `fumadb`. Generate the schema with `runCli` from `@dimah-agent/usage/cli`, or call `migrate(client)` with the Kysely adapter. The first database is Postgres.

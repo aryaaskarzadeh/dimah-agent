@@ -287,6 +287,9 @@ importers:
       better-call:
         specifier: 'catalog:'
         version: 1.4.9(zod@4.6.7)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -333,6 +336,9 @@ importers:
       fumadb:
         specifier: ~0.9.1
         version: 0.9.1(drizzle-orm@1.0.0-rc.5-ab785fc(@electric-sql/pglite@0.6.3)(zod@4.6.7))
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@dimah-agent/server':
         specifier: workspace:*

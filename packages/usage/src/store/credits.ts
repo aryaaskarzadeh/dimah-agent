@@ -6,6 +6,7 @@ export const USAGE_ERROR_STATUS = {
   TURN_SETTLED: 409,
   STORE_UNAVAILABLE: 503,
   QUOTE_INVALID: 500,
+  FORBIDDEN: 403,
 } as const;
 
 export type UsageErrorCode = keyof typeof USAGE_ERROR_STATUS;

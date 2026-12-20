@@ -84,6 +84,35 @@ describe("dimahAgent handler", () => {
     ]);
   });
 
+  it("mounts a plugin endpoint under the plugin id", async () => {
+    const { createAgentEndpoint } = await import("./http/create-endpoint");
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: { support: { model: textModel("hi") } },
+      plugins: [
+        {
+          id: "audit",
+          endpoints: {
+            ping: createAgentEndpoint(
+              "/audit/ping",
+              { method: "GET" },
+              (ctx) => ({ subject: ctx.subject.id }),
+            ),
+          },
+        },
+      ],
+    });
+    expect(agents.routes).toContainEqual({
+      method: "GET",
+      path: "/api/agent/audit/ping",
+    });
+    const response = await agents.handler(
+      new Request("https://app.test/api/agent/audit/ping"),
+    );
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ subject: "arya" });
+  });
+
   it("returns a JSON error when no route matches", async () => {
     const agents = dimahAgent({
       resolveSubject: () => ({ id: "arya" }),

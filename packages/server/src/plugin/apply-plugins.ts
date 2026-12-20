@@ -1,3 +1,4 @@
+import type { Endpoint } from "better-call";
 import { SERVER_ERROR_STATUS } from "../error";
 import type { AgentPlugin, AgentSubject } from "./types";
 
@@ -8,19 +9,31 @@ const RESERVED_PLUGIN_IDS = new Set([
   "$ERROR_CODES",
 ]);
 
+const PLUGIN_ID = /^[a-z][a-z0-9-]{0,62}$/;
+
 export interface AppliedPlugins {
   errorCodes: Record<string, number>;
   apis: Record<string, object>;
+  endpoints: Record<string, Endpoint>;
+  routes: { method: string; path: string }[];
 }
 
-/** Merge plugin ids, methods, and error codes once, when the instance is created. */
+/** Merge plugin ids, methods, endpoints, and error codes once, at startup. */
 export function applyPlugins<Subject extends AgentSubject>(
   plugins: readonly AgentPlugin<Subject>[],
 ): AppliedPlugins {
   const errorCodes: Record<string, number> = { ...SERVER_ERROR_STATUS };
   const apis: Record<string, object> = {};
+  const endpoints: Record<string, Endpoint> = {};
+  const routes: { method: string; path: string }[] = [];
+  const seenRoutes = new Set<string>();
 
   for (const plugin of plugins) {
+    if (!PLUGIN_ID.test(plugin.id)) {
+      throw new Error(
+        `Plugin id "${plugin.id}" is invalid. Use a lowercase letter, then letters, digits, or hyphens.`,
+      );
+    }
     if (apis[plugin.id] || RESERVED_PLUGIN_IDS.has(plugin.id)) {
       throw new Error(`Plugin id is reserved or duplicated: ${plugin.id}`);
     }
@@ -31,7 +44,42 @@ export function applyPlugins<Subject extends AgentSubject>(
       }
       errorCodes[code] = status;
     }
+    collectEndpoints(plugin, endpoints, routes, seenRoutes);
   }
 
-  return { errorCodes, apis };
+  return { errorCodes, apis, endpoints, routes };
+}
+
+function collectEndpoints<Subject extends AgentSubject>(
+  plugin: AgentPlugin<Subject>,
+  endpoints: Record<string, Endpoint>,
+  routes: { method: string; path: string }[],
+  seenRoutes: Set<string>,
+): void {
+  const namespace = `/${plugin.id}`;
+  for (const [name, endpoint] of Object.entries(plugin.endpoints ?? {})) {
+    const path = endpoint.path;
+    if (
+      typeof path !== "string" ||
+      (path !== namespace && !path.startsWith(`${namespace}/`))
+    ) {
+      throw new Error(
+        `Plugin "${plugin.id}" endpoint "${name}" needs a path under "${namespace}/".`,
+      );
+    }
+    const method = endpoint.options?.method;
+    const verb = Array.isArray(method) ? method[0] : method;
+    if (typeof verb !== "string") {
+      throw new TypeError(
+        `Plugin "${plugin.id}" endpoint "${name}" has no HTTP method.`,
+      );
+    }
+    const route = `${verb} ${path}`;
+    if (seenRoutes.has(route)) {
+      throw new Error(`Duplicate route: ${route}`);
+    }
+    seenRoutes.add(route);
+    endpoints[`${plugin.id}_${name}`] = endpoint;
+    routes.push({ method: verb, path });
+  }
 }

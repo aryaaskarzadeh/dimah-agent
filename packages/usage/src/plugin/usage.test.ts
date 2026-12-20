@@ -64,6 +64,7 @@ describe("usage plugin", () => {
             budgets: [{ id: "arya:month", limit: 50 }],
           }),
           toCredits: () => 10,
+          canReadBudget: () => true,
         }),
       ],
     });
@@ -92,6 +93,7 @@ describe("usage plugin", () => {
           }),
           toCredits: ({ usage: tokens }) =>
             (tokens.inputTokens ?? 0) + (tokens.outputTokens ?? 0) * 4,
+          canReadBudget: ({ subject, id }) => id === `${subject.id}:month`,
         }),
       ],
     });
@@ -102,5 +104,47 @@ describe("usage plugin", () => {
     await expect(ledger.budget("arya:month")).resolves.toMatchObject({
       used: 8,
     });
+  });
+
+  it("serves a budget the subject may read", async () => {
+    const ledger = createMemoryLedger();
+    await ledger.admit({
+      subjectId: "arya",
+      agent: "support",
+      userMessageId: "seed",
+      trigger: "generate",
+      quote: { hold: 20, budgets: [{ id: "arya:month", limit: 100 }] },
+      now: new Date(),
+      pendingTtlMs: 60_000,
+    });
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: { support: { model: model() } },
+      plugins: [
+        usage({
+          ledger,
+          quote: () => ({
+            hold: 20,
+            budgets: [{ id: "arya:month", limit: 100 }],
+          }),
+          toCredits: () => 1,
+          canReadBudget: ({ subject, id }) => id === `${subject.id}:month`,
+        }),
+      ],
+    });
+
+    const allowed = await agents.handler(
+      new Request("https://app.test/api/agent/usage/budget?id=arya:month"),
+    );
+    expect(allowed.status).toBe(200);
+    await expect(allowed.json()).resolves.toMatchObject({
+      id: "arya:month",
+      used: 20,
+    });
+
+    const denied = await agents.handler(
+      new Request("https://app.test/api/agent/usage/budget?id=other:month"),
+    );
+    expect(denied.status).toBe(403);
   });
 });
