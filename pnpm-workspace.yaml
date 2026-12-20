@@ -67,6 +67,7 @@ minimumReleaseAgeExclude:
   - "@typescript/typescript-win32-x64@7.1.2"
 
 allowBuilds:
+  better-sqlite3: true
   esbuild: true
   sharp: true
   unrs-resolver: true

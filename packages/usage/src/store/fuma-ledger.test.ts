@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createFumaLedger } from "./fuma-ledger";
-import { openUsageDatabase } from "../test/pglite";
+import { testDatabases } from "../test/databases";
 
 const quote = {
   hold: 80,
   budgets: [{ id: "arya:2026-12", limit: 100 }],
 };
 
-describe("postgres ledger", () => {
+describe.each(testDatabases)("$name ledger", (databaseFactory) => {
   let close: (() => Promise<void>) | undefined;
 
   afterEach(async () => {
@@ -16,7 +16,7 @@ describe("postgres ledger", () => {
   });
 
   it("rejects a second turn that does not fit the remaining credit", async () => {
-    const database = await openUsageDatabase();
+    const database = await databaseFactory.create();
     close = database.close;
     const ledger = createFumaLedger(database.client);
     const admit = (messageId: string) =>
@@ -41,7 +41,7 @@ describe("postgres ledger", () => {
   });
 
   it("lets only one of two concurrent admits take the last credit", async () => {
-    const database = await openUsageDatabase();
+    const database = await databaseFactory.create();
     close = database.close;
     const ledger = createFumaLedger(database.client);
     const admit = (messageId: string) =>
@@ -71,7 +71,7 @@ describe("postgres ledger", () => {
   });
 
   it("settles above the hold and records the real spend", async () => {
-    const database = await openUsageDatabase();
+    const database = await databaseFactory.create();
     close = database.close;
     const ledger = createFumaLedger(database.client);
     await ledger.admit({

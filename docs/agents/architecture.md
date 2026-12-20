@@ -152,7 +152,7 @@ Settled rules.
 - `connect` runs after reserve. A `connect` failure releases a hold that is still `pending`. An abort settles from the finished steps when those steps reported tokens. An abort with no finished step keeps the hold until `releaseExpired` keeps the full amount.
 - Settlement writes `used = used - reserved + actual`, even when `actual` is greater than the hold or the result passes `limit`.
 - HTTP: `SUBJECT_REQUIRED` 401, `AGENT_UNKNOWN` 404, `ROUTE_NOT_FOUND` 404, `MESSAGE_ID_REQUIRED` 400, `INVALID_BODY` 400, `REQUEST_TOO_LARGE` 413, `UNSUPPORTED_MEDIA_TYPE` 415, `QUOTA_EXCEEDED` 402, `TURN_IN_PROGRESS` 409, `TURN_SETTLED` 409, `STORE_UNAVAILABLE` 503.
-- The first database is Postgres. An in-memory ledger exists for tests of the race. Do not promise MySQL or SQLite until the same conditional increment is correct there.
+- The first database is Postgres. SQLite uses the same conditional increment; tests cover both through Drizzle and Kysely. An in-memory ledger exists for tests of the race. Do not promise MySQL until that increment is correct there.
 
 `releaseExpired` releases holds that are still pending: the provider was never called. The app runs it from a cron. It is a usage method, not a server method.
 

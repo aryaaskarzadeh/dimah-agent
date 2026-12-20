@@ -1,92 +1,10 @@
-import { PGlite } from "@electric-sql/pglite";
 import { AgentUsage, migrate } from "@dimah-agent/usage";
+import { drizzleAdapter } from "@dimah-agent/usage/adapters/drizzle";
 import { kyselyAdapter } from "@dimah-agent/usage/adapters/kysely";
-import {
-  Kysely,
-  PostgresAdapter,
-  PostgresIntrospector,
-  PostgresQueryCompiler,
-  type CompiledQuery,
-  type DatabaseConnection,
-  type Dialect,
-} from "kysely";
-
-/**
- * One PGlite instance is one connection. Overlapping requests wait their turn
- * so the usage ledger can reserve on Postgres the same way it does in tests.
- */
-function pgliteDialect(pg: PGlite): Dialect {
-  let queue = Promise.resolve();
-  let unlockTx: (() => void) | undefined;
-
-  const acquire = async () => {
-    let release: () => void = () => undefined;
-    const next = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const previous = queue;
-    queue = next;
-    await previous;
-    return release;
-  };
-
-  const connection: DatabaseConnection = {
-    async executeQuery<R>(query: CompiledQuery) {
-      const run = async () => {
-        const result = await pg.query<R>(query.sql, [...query.parameters]);
-        return {
-          rows: result.rows,
-          numAffectedRows:
-            result.affectedRows === undefined
-              ? undefined
-              : BigInt(result.affectedRows),
-        };
-      };
-      if (unlockTx) return run();
-      const release = await acquire();
-      try {
-        return await run();
-      } finally {
-        release();
-      }
-    },
-    streamQuery() {
-      throw new Error("PGlite dialect does not stream");
-    },
-  };
-
-  return {
-    createAdapter: () => new PostgresAdapter(),
-    createDriver: () => ({
-      init: async () => {},
-      acquireConnection: async () => connection,
-      beginTransaction: async () => {
-        unlockTx = await acquire();
-        await pg.query("begin");
-      },
-      commitTransaction: async () => {
-        try {
-          await pg.query("commit");
-        } finally {
-          unlockTx?.();
-          unlockTx = undefined;
-        }
-      },
-      rollbackTransaction: async () => {
-        try {
-          await pg.query("rollback");
-        } finally {
-          unlockTx?.();
-          unlockTx = undefined;
-        }
-      },
-      releaseConnection: async () => {},
-      destroy: async () => {},
-    }),
-    createIntrospector: (db) => new PostgresIntrospector(db),
-    createQueryCompiler: () => new PostgresQueryCompiler(),
-  };
-}
+import Database from "better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { Kysely, SqliteDialect } from "kysely";
+import { relations } from "../../db/usage";
 
 const globalForDb = globalThis as typeof globalThis & {
   usageClient?: ReturnType<typeof AgentUsage.client>;
@@ -94,12 +12,15 @@ const globalForDb = globalThis as typeof globalThis & {
 
 export async function usageClient() {
   if (globalForDb.usageClient) return globalForDb.usageClient;
-  const pg = new PGlite();
-  const db = new Kysely({ dialect: pgliteDialect(pg) });
-  const client = AgentUsage.client(
-    kyselyAdapter({ db, provider: "postgresql" }),
+  const sqlite = new Database(":memory:");
+  const kysely = new Kysely({
+    dialect: new SqliteDialect({ database: sqlite }),
+  });
+  await migrate(
+    AgentUsage.client(kyselyAdapter({ db: kysely, provider: "sqlite" })),
   );
-  await migrate(client);
+  const db = drizzle({ client: sqlite, relations });
+  const client = AgentUsage.client(drizzleAdapter({ db, provider: "sqlite" }));
   globalForDb.usageClient = client;
   return client;
 }

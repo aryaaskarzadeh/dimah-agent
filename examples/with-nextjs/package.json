@@ -6,6 +6,7 @@
   "scripts": {
     "build": "next build",
     "check-types": "next typegen && tsc --noEmit",
+    "db:generate": "node --import tsx scripts/usage.mts generate latest -o db/usage.ts",
     "dev": "next dev",
     "lint": "eslint --cache --cache-strategy content --max-warnings 0",
     "start": "next start"
@@ -15,11 +16,12 @@
     "@base-ui/react": "^1.10.0",
     "@dimah-agent/server": "workspace:*",
     "@dimah-agent/usage": "workspace:*",
-    "@electric-sql/pglite": "^0.6.3",
     "@shadcn/react": "^0.3.1",
     "ai": "7.1.15",
+    "better-sqlite3": "13.2.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "drizzle-orm": "1.0.0-rc.6",
     "kysely": "^0.29.9",
     "lucide-react": "^1.94.0",
     "next": "catalog:",
@@ -30,14 +32,17 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
+    "@types/better-sqlite3": "9.6.0",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@workspace/eslint-config": "workspace:*",
     "@workspace/typescript-config": "workspace:*",
     "babel-plugin-react-compiler": "1.0.0",
+    "drizzle-kit": "1.0.0-rc.6",
     "eslint": "catalog:",
     "tailwindcss": "catalog:",
+    "tsx": "4.23.16",
     "typescript": "catalog:"
   }
 }

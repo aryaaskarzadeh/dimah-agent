@@ -1,6 +1,5 @@
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import {
-  Kysely,
   PostgresAdapter,
   PostgresIntrospector,
   PostgresQueryCompiler,
@@ -8,9 +7,6 @@ import {
   type DatabaseConnection,
   type Dialect,
 } from "kysely";
-import { kyselyAdapter } from "../adapters/kysely";
-import { AgentUsage, type AgentUsageClient } from "../fuma-db";
-import { migrate } from "../migrate";
 
 /**
  * One PGlite instance is one connection. Overlapping transactions must wait,
@@ -88,24 +84,5 @@ export function pgliteDialect(pg: PGlite): Dialect {
     }),
     createIntrospector: (db) => new PostgresIntrospector(db),
     createQueryCompiler: () => new PostgresQueryCompiler(),
-  };
-}
-
-export async function openUsageDatabase(): Promise<{
-  client: AgentUsageClient;
-  close: () => Promise<void>;
-}> {
-  const pg = new PGlite();
-  const db = new Kysely({ dialect: pgliteDialect(pg) });
-  const client = AgentUsage.client(
-    kyselyAdapter({ db, provider: "postgresql" }),
-  );
-  await migrate(client);
-  return {
-    client,
-    close: async () => {
-      await db.destroy();
-      await pg.close();
-    },
   };
 }

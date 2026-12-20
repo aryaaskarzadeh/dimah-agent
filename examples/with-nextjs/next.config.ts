@@ -4,7 +4,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,
-  serverExternalPackages: ["@electric-sql/pglite"],
+  serverExternalPackages: ["better-sqlite3", "drizzle-orm"],
   turbopack: {
     rules: {
       "*.css": {

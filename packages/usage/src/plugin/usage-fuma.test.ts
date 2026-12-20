@@ -1,12 +1,8 @@
 import { dimahAgent } from "@dimah-agent/server";
-import { PGlite } from "@electric-sql/pglite";
 import { MockLanguageModelV4 } from "ai/test";
-import { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
-import { kyselyAdapter } from "../adapters/kysely";
-import { AgentUsage } from "../fuma-db";
 import { createFumaLedger } from "../store/fuma-ledger";
-import { openUsageDatabase, pgliteDialect } from "../test/pglite";
+import { testDatabases } from "../test/databases";
 import { usage } from "./usage";
 
 function model(delayMs = 0) {
@@ -77,7 +73,7 @@ function request(
   });
 }
 
-describe("usage plugin on Postgres", () => {
+describe.each(testDatabases)("usage plugin on $name", (databaseFactory) => {
   let close: (() => Promise<void>) | undefined;
 
   afterEach(async () => {
@@ -86,7 +82,7 @@ describe("usage plugin on Postgres", () => {
   });
 
   it("settles a finished stream through the FumaDB client", async () => {
-    const database = await openUsageDatabase();
+    const database = await databaseFactory.create();
     close = database.close;
     const agents = dimahAgent({
       resolveSubject: () => ({ id: "arya" }),
@@ -117,7 +113,7 @@ describe("usage plugin on Postgres", () => {
   });
 
   it("lets only one of two overlapping turns take the last credit", async () => {
-    const database = await openUsageDatabase();
+    const database = await databaseFactory.create();
     close = database.close;
     const agents = dimahAgent({
       resolveSubject: () => ({ id: "arya" }),
@@ -149,7 +145,7 @@ describe("usage plugin on Postgres", () => {
   });
 
   it("refuses a replay of a settled submit and allows regenerate", async () => {
-    const database = await openUsageDatabase();
+    const database = await databaseFactory.create();
     close = database.close;
     const agents = dimahAgent({
       resolveSubject: () => ({ id: "arya" }),
@@ -188,7 +184,7 @@ describe("usage plugin on Postgres", () => {
   });
 
   it("refuses a second submit while the first hold is still open", async () => {
-    const database = await openUsageDatabase();
+    const database = await databaseFactory.create();
     close = database.close;
     const agents = dimahAgent({
       resolveSubject: () => ({ id: "arya" }),
@@ -219,7 +215,7 @@ describe("usage plugin on Postgres", () => {
   });
 
   it("releases a pending hold when connect fails", async () => {
-    const database = await openUsageDatabase();
+    const database = await databaseFactory.create();
     close = database.close;
     const agents = dimahAgent({
       resolveSubject: () => ({ id: "arya" }),
@@ -252,21 +248,14 @@ describe("usage plugin on Postgres", () => {
   });
 
   it("denies the turn when the usage schema is missing", async () => {
-    const pg = new PGlite();
-    const db = new Kysely({ dialect: pgliteDialect(pg) });
-    close = async () => {
-      await db.destroy();
-      await pg.close();
-    };
-    const client = AgentUsage.client(
-      kyselyAdapter({ db, provider: "postgresql" }),
-    );
+    const database = await databaseFactory.createUnmigrated();
+    close = database.close;
     const agents = dimahAgent({
       resolveSubject: () => ({ id: "arya" }),
       agents: { support: { model: model() } },
       plugins: [
         usage({
-          client,
+          client: database.client,
           quote: () => ({
             hold: 20,
             budgets: [{ id: "arya:month", limit: 100 }],
@@ -285,7 +274,7 @@ describe("usage plugin on Postgres", () => {
   });
 
   it("releases an expired pending hold and keeps an expired liable hold", async () => {
-    const database = await openUsageDatabase();
+    const database = await databaseFactory.create();
     close = database.close;
     const ledger = createFumaLedger(database.client, 1);
     const agents = dimahAgent({

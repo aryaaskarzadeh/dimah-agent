@@ -2,7 +2,8 @@ import { USAGE_SCHEMA_VERSION, type AgentUsageClient } from "./fuma-db";
 
 /**
  * Creates the usage schema on an empty database. Needs the Kysely adapter.
- * With Drizzle or Prisma, generate the schema with `runCli` and apply it with that ORM.
+ * Postgres and SQLite both work. With Drizzle or Prisma, generate the schema
+ * with `runCli` and apply it with that ORM.
  */
 export async function migrate(client: AgentUsageClient): Promise<void> {
   let version: string | undefined;
