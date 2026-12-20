@@ -1,4 +1,4 @@
-import { agentError } from "./error";
+import { agentError } from "../error";
 
 export type ChatTrigger =
   "submit-message" | "regenerate-message" | "resume-stream";

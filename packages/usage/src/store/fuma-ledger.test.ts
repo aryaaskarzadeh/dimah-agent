@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createFumaLedger } from "./fuma-ledger";
-import { openUsageDatabase } from "./test/pglite";
+import { openUsageDatabase } from "../test/pglite";
 
 const quote = {
   hold: 80,

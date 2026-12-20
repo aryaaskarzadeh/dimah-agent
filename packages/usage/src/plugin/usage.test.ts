@@ -1,7 +1,7 @@
 import { dimahAgent } from "@dimah-agent/server";
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
-import { createMemoryLedger } from "./memory-ledger";
+import { createMemoryLedger } from "../store/memory-ledger";
 import { usage } from "./usage";
 
 function model() {

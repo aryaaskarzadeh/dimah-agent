@@ -9,7 +9,7 @@ export type {
   AgentDefinition,
   AgentPolicy,
   GenerateOutcome,
-} from "./begin";
+} from "./turn/begin";
 export { AgentError, SERVER_ERROR_STATUS, type ServerErrorCode } from "./error";
 export type {
   AgentPlugin,
@@ -17,4 +17,4 @@ export type {
   SettleContext,
   TurnContext,
   TurnTrigger,
-} from "./plugin";
+} from "./plugin/types";

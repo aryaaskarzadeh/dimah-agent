@@ -1,5 +1,5 @@
 import { fumadb, type InferFumaDB } from "fumadb";
-import { usageSchema } from "./schema";
+import { usageSchema } from "./schema/schema";
 
 /**
  * FumaDB library for the usage tables. The app builds a client with an adapter

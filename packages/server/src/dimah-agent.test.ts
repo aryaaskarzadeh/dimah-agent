@@ -3,7 +3,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
 import { dimahAgent } from "./dimah-agent";
 import { AgentError } from "./error";
-import type { AgentPlugin } from "./plugin";
+import type { AgentPlugin } from "./plugin/types";
 
 function textModel(text: string) {
   return new MockLanguageModelV4({

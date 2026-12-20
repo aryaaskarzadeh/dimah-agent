@@ -2,7 +2,7 @@ import { UniqueConstraintError } from "fumadb";
 import { increment } from "fumadb/query";
 import { AgentError } from "@dimah-agent/server";
 import { asNumber, usageError } from "./credits";
-import { USAGE_SCHEMA_VERSION, type AgentUsageClient } from "./fuma-db";
+import { USAGE_SCHEMA_VERSION, type AgentUsageClient } from "../fuma-db";
 import type {
   AdmitInput,
   BudgetSnapshot,

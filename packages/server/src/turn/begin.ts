@@ -12,13 +12,14 @@ import {
   type ToolSet,
   type UIMessage,
 } from "ai";
-import { agentError, isAgentError, type AgentError } from "./error";
+import { agentError, isAgentError, type AgentError } from "../error";
 import type {
   AgentPlugin,
   AgentSubject,
   TurnContext,
   TurnTrigger,
-} from "./plugin";
+} from "../plugin/types";
+import { runHooks, runSettle } from "./hooks";
 import { filterTools, wrapPrepareStep } from "./tools";
 
 export interface AgentDefinition<Subject extends AgentSubject = AgentSubject> {
@@ -169,29 +170,6 @@ export async function begin<Subject extends AgentSubject>(
     await close();
     if (isAgentError(error)) throw error;
     throw error;
-  }
-}
-
-async function runHooks<Subject extends AgentSubject>(
-  plugins: readonly AgentPlugin<Subject>[],
-  hook: "admit" | "beforeProvider" | "release" | "abandon",
-  ctx: TurnContext<Subject>,
-): Promise<void> {
-  const list =
-    hook === "release" || hook === "abandon" ? [...plugins].reverse() : plugins;
-  for (const plugin of list) {
-    const fn = plugin.hooks?.[hook];
-    if (fn) await fn(ctx);
-  }
-}
-
-async function runSettle<Subject extends AgentSubject>(
-  plugins: readonly AgentPlugin<Subject>[],
-  ctx: TurnContext<Subject>,
-  usage: LanguageModelUsage,
-): Promise<void> {
-  for (const plugin of plugins) {
-    await plugin.hooks?.settle?.({ ...ctx, usage });
   }
 }
 
