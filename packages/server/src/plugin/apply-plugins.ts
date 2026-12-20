@@ -1,7 +1,12 @@
 import { SERVER_ERROR_STATUS } from "../error";
 import type { AgentPlugin, AgentSubject } from "./types";
 
-const RESERVED_PLUGIN_IDS = new Set(["handler", "api", "$ERROR_CODES"]);
+const RESERVED_PLUGIN_IDS = new Set([
+  "handler",
+  "api",
+  "routes",
+  "$ERROR_CODES",
+]);
 
 export interface AppliedPlugins {
   errorCodes: Record<string, number>;

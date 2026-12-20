@@ -27,15 +27,6 @@ export function userMessageId(messages: readonly UIMessage[]): string {
   );
 }
 
-/** The agent name is the last path segment of `/api/agent/support`. */
-export function agentNameFromUrl(url: string): string {
-  const path = new URL(url).pathname;
-  const segments = path.split("/").filter((segment) => segment.length > 0);
-  const name = segments.at(-1);
-  if (!name) throw agentError("AGENT_UNKNOWN", "The URL has no agent name.");
-  return decodeURIComponent(name);
-}
-
 export async function readChatBody(
   request: Request,
   maxSize: number,

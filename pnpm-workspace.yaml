@@ -5,6 +5,7 @@ packages:
   - "tooling/*"
 
 catalog:
+  better-call: 1.4.9
   typescript: 7.1.2
   eslint: ^10.17.0
   "@eslint/js": ^10.0.1

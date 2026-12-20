@@ -74,6 +74,34 @@ describe("dimahAgent handler", () => {
     });
   });
 
+  it("lists the turn route at runtime", () => {
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: { support: { model: textModel("hi") } },
+    });
+    expect(agents.routes).toEqual([
+      { method: "POST", path: "/api/agent/:agent" },
+    ]);
+  });
+
+  it("returns a JSON error when no route matches", async () => {
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: { support: { model: textModel("hi") } },
+    });
+    const response = await agents.handler(
+      new Request("https://app.test/api/other/support", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      }),
+    );
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toMatchObject({
+      code: "ROUTE_NOT_FOUND",
+    });
+  });
+
   it("denies an unknown agent", async () => {
     const agents = dimahAgent({
       resolveSubject: () => ({ id: "arya" }),

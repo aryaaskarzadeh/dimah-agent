@@ -1,5 +1,6 @@
 import { createGenerate, type GenerateInput } from "./api/generate";
-import { createHandler } from "./http/handler";
+import { createAgentRouter } from "./http/router";
+import { publicRoutes, type AgentRoute } from "./http/routes";
 import { applyPlugins } from "./plugin/apply-plugins";
 import type { AgentPlugin, AgentSubject, PluginApis } from "./plugin/types";
 import { DEFAULT_MAX_REQUEST_BODY_SIZE } from "./http/body";
@@ -16,6 +17,8 @@ export interface DimahAgentOptions<
   plugins?: Plugins;
   /** Chat body cap in bytes. Defaults to 1 MiB. */
   maxRequestBodySize?: number;
+  /** Path the handler is mounted on. Defaults to `/api/agent`. */
+  basePath?: string;
 }
 
 export type DimahAgent<
@@ -27,6 +30,8 @@ export type DimahAgent<
     generate: (input: GenerateInput<Subject>) => Promise<GenerateOutcome>;
   };
   $ERROR_CODES: Record<string, number>;
+  /** Routes the handler serves, including `basePath`. */
+  routes: readonly AgentRoute[];
 } & PluginApis<Plugins>;
 
 export type { GenerateInput };
@@ -42,14 +47,17 @@ export function dimahAgent<
   if (!Number.isSafeInteger(maxRequestBodySize) || maxRequestBodySize <= 0) {
     throw new Error("maxRequestBodySize must be a positive integer.");
   }
+  const basePath = normalizeBasePath(options.basePath ?? "/api/agent");
 
   return {
-    handler: createHandler({
+    handler: createAgentRouter({
+      basePath,
       resolveSubject: options.resolveSubject,
       agents: options.agents,
       plugins,
       maxRequestBodySize,
     }),
+    routes: publicRoutes(basePath),
     api: {
       generate: createGenerate({
         agents: options.agents,
@@ -59,4 +67,11 @@ export function dimahAgent<
     $ERROR_CODES: applied.errorCodes,
     ...applied.apis,
   } as DimahAgent<Subject, Plugins>;
+}
+
+function normalizeBasePath(basePath: string): string {
+  if (!basePath.startsWith("/") || basePath === "/") {
+    throw new Error('basePath must start with "/" and name a path.');
+  }
+  return basePath.replace(/\/+$/, "");
 }

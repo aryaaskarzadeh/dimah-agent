@@ -10,14 +10,14 @@ Source layout follows the same split as dimah-s3, sized to this library:
 
 `@dimah-agent/server`
 
-| Path                 | Owns                                                 |
-| -------------------- | ---------------------------------------------------- |
-| `src/dimah-agent.ts` | `dimahAgent()`. Creates the instance once.           |
-| `src/http/`          | The `handler` and the chat request.                  |
-| `src/api/`           | `api.generate`. Same begin path as the handler.      |
-| `src/turn/`          | The one path that filters tools and calls the model. |
-| `src/plugin/`        | The plugin contract and the merge at startup.        |
-| `src/error.ts`       | `AgentError` and the server error codes.             |
+| Path                 | Owns                                                          |
+| -------------------- | ------------------------------------------------------------- |
+| `src/dimah-agent.ts` | `dimahAgent()`. Creates the instance once.                    |
+| `src/http/`          | The better-call router, the turn route, and the chat request. |
+| `src/api/`           | `api.generate`. Same begin path as the handler.               |
+| `src/turn/`          | The one path that filters tools and calls the model.          |
+| `src/plugin/`        | The plugin contract and the merge at startup.                 |
+| `src/error.ts`       | `AgentError` and the server error codes.                      |
 
 `@dimah-agent/usage`
 

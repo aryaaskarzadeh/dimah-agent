@@ -24,4 +24,4 @@ export const agents = dimahAgent({
 export const POST = agents.handler;
 ```
 
-The handler accepts `POST` with an `application/json` body up to `maxRequestBodySize` bytes (default 1 MiB). Credit holds are the `@dimah-agent/usage` plugin. Without it, a turn still requires a subject and a known agent, and tools outside `policy` are removed.
+The handler is a better-call router. It serves `POST /api/agent/:agent` by default. `agents.routes` lists those routes at runtime. The body must be `application/json` and at most `maxRequestBodySize` bytes (default 1 MiB). Credit holds are the `@dimah-agent/usage` plugin. Without it, a turn still requires a subject and a known agent, and tools outside `policy` are removed.
