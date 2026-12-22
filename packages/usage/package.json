@@ -69,6 +69,8 @@
   "devDependencies": {
     "@dimah-agent/server": "workspace:*",
     "@electric-sql/pglite": "^0.6.3",
+    "@prisma/adapter-better-sqlite3": "7.10.1",
+    "@prisma/client": "7.10.1",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "catalog:",
     "@workspace/eslint-config": "workspace:*",
@@ -80,6 +82,7 @@
     "drizzle-orm": "1.0.0-rc.6",
     "eslint": "catalog:",
     "kysely": "^0.29.10",
+    "prisma": "7.10.1",
     "tsc-alias": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",

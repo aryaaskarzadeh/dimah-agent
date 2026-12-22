@@ -1,8 +1,10 @@
-import { cookies } from "next/headers";
+import { headers } from "next/headers";
 import { Suspense } from "react";
 import { ChatApp } from "@/components/chat";
 import { Spinner } from "@/components/ui/spinner";
-import { DEMO_SUBJECT_ID, SUBJECT_COOKIE } from "@/lib/session";
+import { auth } from "@/lib/auth";
+import { ensureExample } from "@/lib/ensure";
+import { modelLabel } from "@/lib/model";
 
 export default function Home() {
   return (
@@ -19,7 +21,14 @@ export default function Home() {
 }
 
 async function SignedInChat() {
-  const cookieStore = await cookies();
-  const signedIn = cookieStore.get(SUBJECT_COOKIE)?.value === DEMO_SUBJECT_ID;
-  return <ChatApp initialSignedIn={signedIn} />;
+  await ensureExample();
+  const session = await auth.api.getSession({ headers: await headers() });
+  return (
+    <ChatApp
+      initialUser={
+        session ? { id: session.user.id, name: session.user.name } : null
+      }
+      modelLabel={modelLabel()}
+    />
+  );
 }

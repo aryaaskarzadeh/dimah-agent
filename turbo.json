@@ -6,7 +6,10 @@
     "GITHUB_BASE_REF",
     "GITHUB_REF_NAME",
     "RELEASE_BRANCH",
-    "npm_config_user_agent"
+    "npm_config_user_agent",
+    "BETTER_AUTH_SECRET",
+    "BETTER_AUTH_URL",
+    "OPENAI_API_KEY"
   ],
   "tasks": {
     "build": {

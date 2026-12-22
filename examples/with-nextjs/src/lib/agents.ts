@@ -1,9 +1,13 @@
+import { createMCPClient } from "@ai-sdk/mcp";
 import { dimahAgent } from "@dimah-agent/server";
 import { usage } from "@dimah-agent/usage";
-import { jsonSchema } from "ai";
+import { auth } from "./auth";
 import { usageClient } from "./db";
-import { demoModel } from "./model";
-import { MONTHLY_LIMIT, readSubjectId, TURN_HOLD } from "./session";
+import { ensureExample } from "./ensure";
+import { mcpHandler } from "./mcp-server";
+import { mcpToken } from "./mcp-token";
+import { exampleModel } from "./model";
+import { MONTHLY_LIMIT, TURN_HOLD } from "./session";
 
 export { MONTHLY_LIMIT, TURN_HOLD };
 
@@ -16,33 +20,32 @@ const globalForAgents = globalThis as typeof globalThis & {
 };
 
 async function createAgents() {
+  await ensureExample();
   const client = await usageClient();
   return dimahAgent({
-    resolveSubject({ request }) {
-      const id = readSubjectId(request.headers.get("cookie"));
-      return id ? { id } : null;
+    async resolveSubject({ request }) {
+      const session = await auth.api.getSession({ headers: request.headers });
+      return session ? { id: session.user.id } : null;
     },
     agents: {
       support: {
-        model: demoModel(),
-        connect: () => ({
-          tools: {
-            search_code: {
-              description: "Search the repository.",
-              inputSchema: jsonSchema({
-                type: "object",
-                properties: { query: { type: "string" } },
-              }),
+        model: exampleModel(),
+        instructions:
+          "You are the support agent. Use search_code to look up the repository. You cannot open issues.",
+        async connect({ subject }) {
+          const mcp = await createMCPClient({
+            transport: {
+              type: "http",
+              url: "http://mcp.local/mcp",
+              headers: { Authorization: `Bearer ${mcpToken(subject.id)}` },
+              fetch: (input, init) => mcpHandler(new Request(input, init)),
             },
-            create_issue: {
-              description: "Open an issue.",
-              inputSchema: jsonSchema({
-                type: "object",
-                properties: { title: { type: "string" } },
-              }),
-            },
-          },
-        }),
+          });
+          return {
+            tools: await mcp.tools(),
+            close: () => mcp.close(),
+          };
+        },
         policy: () => ({ tools: ["search_code"] }),
       },
     },

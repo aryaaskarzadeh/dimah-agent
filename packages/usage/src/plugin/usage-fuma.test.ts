@@ -328,4 +328,44 @@ describe.each(testDatabases)("usage plugin on $name", (databaseFactory) => {
       agents.usage.budget({ id: "arya:month" }),
     ).resolves.toMatchObject({ used: 20 });
   });
+
+  it("settles api.generate and refuses a replay of the same key", async () => {
+    const database = await databaseFactory.create();
+    close = database.close;
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: { support: { model: model() } },
+      plugins: [
+        usage({
+          client: database.client,
+          quote: () => ({
+            hold: 80,
+            budgets: [{ id: "arya:month", limit: 100 }],
+          }),
+          toCredits: ({ usage: tokens }) =>
+            (tokens.inputTokens ?? 0) + (tokens.outputTokens ?? 0) * 4,
+          canReadBudget: () => true,
+        }),
+      ],
+    });
+
+    const result = await agents.api.generate({
+      agent: "support",
+      subject: { id: "arya" },
+      prompt: "hello",
+      idempotencyKey: "job-fuma-1",
+    });
+    expect(result.text).toBe("ok");
+    await expect(
+      agents.usage.budget({ id: "arya:month" }),
+    ).resolves.toMatchObject({ used: 8 });
+    await expect(
+      agents.api.generate({
+        agent: "support",
+        subject: { id: "arya" },
+        prompt: "hello",
+        idempotencyKey: "job-fuma-1",
+      }),
+    ).rejects.toMatchObject({ code: "TURN_SETTLED" });
+  });
 });

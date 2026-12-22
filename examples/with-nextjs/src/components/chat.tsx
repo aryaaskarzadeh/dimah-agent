@@ -12,6 +12,7 @@ import {
   RefreshCcwIcon,
   SquareIcon,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -60,7 +61,13 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { DEMO_SUBJECT_ID, MONTHLY_LIMIT, SUBJECT_COOKIE } from "@/lib/session";
+import { authClient } from "@/lib/auth-client";
+import {
+  DEMO_EMAIL,
+  DEMO_NAME,
+  DEMO_PASSWORD,
+  MONTHLY_LIMIT,
+} from "@/lib/session";
 
 interface BudgetSnapshot {
   id: string;
@@ -69,9 +76,14 @@ interface BudgetSnapshot {
   remaining: number;
 }
 
+interface ChatUser {
+  id: string;
+  name: string;
+}
+
 const suggestions = [
   "What does this agent do?",
-  "How does the credit hold work?",
+  "Search the repository for credit hold",
 ];
 
 function turnError(error: Error) {
@@ -91,6 +103,28 @@ function messageText(parts: { type: string; text?: string }[]) {
     .filter((part) => part.type === "text")
     .map((part) => part.text ?? "")
     .join("");
+}
+
+function toolParts(
+  parts: {
+    type: string;
+    state?: string;
+    toolCallId?: string;
+    toolName?: string;
+  }[],
+) {
+  return parts.filter(
+    (part) => part.type.startsWith("tool-") || part.type === "dynamic-tool",
+  );
+}
+
+function toolLabel(part: { type: string; state?: string; toolName?: string }) {
+  const name =
+    part.toolName ??
+    (part.type.startsWith("tool-")
+      ? part.type.slice("tool-".length)
+      : part.type);
+  return part.state ? `${name} · ${part.state}` : name;
 }
 
 function MessageAction({
@@ -119,25 +153,35 @@ function MessageAction({
   );
 }
 
-export function ChatApp({ initialSignedIn }: { initialSignedIn: boolean }) {
-  const [signedIn, setSignedIn] = useState(initialSignedIn);
+export function ChatApp({
+  initialUser,
+  modelLabel,
+}: {
+  initialUser: ChatUser | null;
+  modelLabel: string;
+}) {
+  const router = useRouter();
+  const user = initialUser;
+  const signedIn = user !== null;
   const [budget, setBudget] = useState<BudgetSnapshot | null>(null);
   const [input, setInput] = useState("");
   const [raceNote, setRaceNote] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const { messages, sendMessage, regenerate, stop, status, error } = useChat({
     transport: new DefaultChatTransport({ api: "/api/agent/support" }),
   });
   const busy = status === "submitted" || status === "streaming";
   const canSend = input.trim().length > 0 && !busy;
+  const budgetId = user ? `month:${user.id}` : null;
 
   useEffect(() => {
-    if (!signedIn) return;
+    if (!budgetId) return;
     let cancelled = false;
     void (async () => {
       const response = await fetch(
-        `/api/agent/usage/budget?id=month:${DEMO_SUBJECT_ID}`,
+        `/api/agent/usage/budget?id=${encodeURIComponent(budgetId)}`,
       );
       if (cancelled) return;
       if (!response.ok) {
@@ -149,7 +193,7 @@ export function ChatApp({ initialSignedIn }: { initialSignedIn: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [signedIn, status]);
+  }, [budgetId, status]);
 
   useEffect(() => {
     if (!copiedId) return;
@@ -158,8 +202,9 @@ export function ChatApp({ initialSignedIn }: { initialSignedIn: boolean }) {
   }, [copiedId]);
 
   async function refreshBudget() {
+    if (!budgetId) return;
     const response = await fetch(
-      `/api/agent/usage/budget?id=month:${DEMO_SUBJECT_ID}`,
+      `/api/agent/usage/budget?id=${encodeURIComponent(budgetId)}`,
     );
     if (!response.ok) {
       setBudget(null);
@@ -168,16 +213,24 @@ export function ChatApp({ initialSignedIn }: { initialSignedIn: boolean }) {
     setBudget((await response.json()) as BudgetSnapshot);
   }
 
-  function signIn() {
-    document.cookie = `${SUBJECT_COOKIE}=${DEMO_SUBJECT_ID}; path=/`;
-    setSignedIn(true);
+  async function signIn() {
+    setAuthError(null);
+    const result = await authClient.signIn.email({
+      email: DEMO_EMAIL,
+      password: DEMO_PASSWORD,
+    });
+    if (result.error) {
+      setAuthError(result.error.message ?? "Sign in failed.");
+      return;
+    }
+    router.refresh();
   }
 
-  function signOut() {
-    document.cookie = `${SUBJECT_COOKIE}=; path=/; max-age=0`;
-    setSignedIn(false);
+  async function signOut() {
+    await authClient.signOut();
     setBudget(null);
     setRaceNote(null);
+    router.refresh();
   }
 
   function send(text: string) {
@@ -230,8 +283,17 @@ export function ChatApp({ initialSignedIn }: { initialSignedIn: boolean }) {
                 tool allow-list, and the credit hold.
               </CardDescription>
             </CardHeader>
-            <CardContent>
-              <Button onClick={signIn}>Sign in as Arya</Button>
+            <CardContent className="flex flex-col gap-3">
+              <Button onClick={() => void signIn()}>
+                Sign in as {DEMO_NAME}
+              </Button>
+              {authError ? (
+                <Alert variant="destructive">
+                  <CircleAlertIcon />
+                  <AlertTitle>Sign in failed</AlertTitle>
+                  <AlertDescription>{authError}</AlertDescription>
+                </Alert>
+              ) : null}
             </CardContent>
           </Card>
           <Empty className="border">
@@ -256,12 +318,12 @@ export function ChatApp({ initialSignedIn }: { initialSignedIn: boolean }) {
                 tool allow-list, and the credit hold.
               </CardDescription>
               <CardAction>
-                <Button variant="outline" onClick={signOut}>
+                <Button variant="outline" onClick={() => void signOut()}>
                   Sign out
                 </Button>
               </CardAction>
               <div className="col-span-full flex flex-wrap items-center gap-2 pt-2">
-                <Badge>Signed in as {DEMO_SUBJECT_ID}</Badge>
+                <Badge>Signed in as {user.name}</Badge>
                 <Badge variant="secondary">
                   {!budget
                     ? "Loading budget"
@@ -270,6 +332,7 @@ export function ChatApp({ initialSignedIn }: { initialSignedIn: boolean }) {
                       : `${MONTHLY_LIMIT} of ${MONTHLY_LIMIT} credits left`}
                 </Badge>
                 <Badge variant="outline">Hold 80 · limit 100</Badge>
+                <Badge variant="outline">{modelLabel}</Badge>
               </div>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
@@ -329,6 +392,7 @@ export function ChatApp({ initialSignedIn }: { initialSignedIn: boolean }) {
                         }
 
                         const text = messageText(message.parts);
+                        const tools = toolParts(message.parts);
                         const streaming =
                           busy && message.id === messages.at(-1)?.id;
 
@@ -339,6 +403,14 @@ export function ChatApp({ initialSignedIn }: { initialSignedIn: boolean }) {
                           >
                             <Message>
                               <MessageContent className="gap-2">
+                                {tools.map((part) => (
+                                  <Badge
+                                    key={part.toolCallId ?? part.type}
+                                    variant="outline"
+                                  >
+                                    {toolLabel(part)}
+                                  </Badge>
+                                ))}
                                 {text ? (
                                   <p className="whitespace-pre-wrap">{text}</p>
                                 ) : streaming ? (

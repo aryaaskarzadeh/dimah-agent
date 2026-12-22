@@ -4,8 +4,24 @@ import { describe, expect, it } from "vitest";
 import { createMemoryLedger } from "../store/memory-ledger";
 import { usage } from "./usage";
 
+const tokenUsage = {
+  inputTokens: {
+    total: 4,
+    noCache: 4,
+    cacheRead: 0,
+    cacheWrite: 0,
+  },
+  outputTokens: { total: 1, text: 1, reasoning: 0 },
+};
+
 function model() {
   return new MockLanguageModelV4({
+    doGenerate: async () => ({
+      content: [{ type: "text", text: "ok" }],
+      finishReason: { unified: "stop", raw: "stop" },
+      usage: tokenUsage,
+      warnings: [],
+    }),
     doStream: async () => ({
       stream: new ReadableStream({
         start(controller) {
@@ -16,15 +32,7 @@ function model() {
           controller.enqueue({
             type: "finish",
             finishReason: { unified: "stop", raw: "stop" },
-            usage: {
-              inputTokens: {
-                total: 4,
-                noCache: 4,
-                cacheRead: 0,
-                cacheWrite: 0,
-              },
-              outputTokens: { total: 1, text: 1, reasoning: 0 },
-            },
+            usage: tokenUsage,
           });
           controller.close();
         },
@@ -146,5 +154,78 @@ describe("usage plugin", () => {
       new Request("https://app.test/api/agent/usage/budget?id=other:month"),
     );
     expect(denied.status).toBe(403);
+  });
+
+  it("settles api.generate from provider usage", async () => {
+    const ledger = createMemoryLedger();
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: { support: { model: model() } },
+      plugins: [
+        usage({
+          ledger,
+          quote: () => ({
+            hold: 80,
+            budgets: [{ id: "arya:month", limit: 100 }],
+          }),
+          toCredits: ({ usage: tokens }) =>
+            (tokens.inputTokens ?? 0) + (tokens.outputTokens ?? 0) * 4,
+          canReadBudget: () => true,
+        }),
+      ],
+    });
+
+    const result = await agents.api.generate({
+      agent: "support",
+      subject: { id: "arya" },
+      prompt: "hello",
+      idempotencyKey: "job-1",
+    });
+    expect(result.text).toBe("ok");
+    await expect(ledger.budget("arya:month")).resolves.toMatchObject({
+      used: 8,
+    });
+  });
+
+  it("refuses a generate replay and a generate that does not fit", async () => {
+    const ledger = createMemoryLedger();
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: { support: { model: model() } },
+      plugins: [
+        usage({
+          ledger,
+          quote: () => ({
+            hold: 80,
+            budgets: [{ id: "arya:month", limit: 80 }],
+          }),
+          toCredits: () => 8,
+          canReadBudget: () => true,
+        }),
+      ],
+    });
+
+    await agents.api.generate({
+      agent: "support",
+      subject: { id: "arya" },
+      prompt: "hello",
+      idempotencyKey: "job-2",
+    });
+    await expect(
+      agents.api.generate({
+        agent: "support",
+        subject: { id: "arya" },
+        prompt: "hello",
+        idempotencyKey: "job-2",
+      }),
+    ).rejects.toMatchObject({ code: "TURN_SETTLED" });
+    await expect(
+      agents.api.generate({
+        agent: "support",
+        subject: { id: "arya" },
+        prompt: "hello",
+        idempotencyKey: "job-3",
+      }),
+    ).rejects.toMatchObject({ code: "QUOTA_EXCEEDED" });
   });
 });

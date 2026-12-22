@@ -1,16 +1,8 @@
-export const SUBJECT_COOKIE = "dimah-agent-subject";
-export const DEMO_SUBJECT_ID = "arya";
+export const DEMO_NAME = "Arya";
+export const DEMO_EMAIL = "arya@example.com";
+export const DEMO_PASSWORD = "demo-password-arya";
 export const MONTHLY_LIMIT = 100;
 export const TURN_HOLD = 80;
 
-export function readSubjectId(cookieHeader: string | null): string | null {
-  if (!cookieHeader) return null;
-  for (const part of cookieHeader.split(";")) {
-    const [name, ...rest] = part.trim().split("=");
-    if (name === SUBJECT_COOKIE) {
-      const value = rest.join("=");
-      return value.length > 0 ? decodeURIComponent(value) : null;
-    }
-  }
-  return null;
-}
+export const EXAMPLE_AUTH_SECRET =
+  process.env.BETTER_AUTH_SECRET ?? "dimah-agent-example-secret-do-not-use";

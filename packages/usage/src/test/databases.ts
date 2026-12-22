@@ -9,6 +9,10 @@ import { AgentUsage, type AgentUsageClient } from "../fuma-db";
 import { migrate } from "../migrate";
 import { importDrizzleSchema } from "./generated-schema";
 import { pgliteDialect } from "./pglite";
+import {
+  createPrismaSqliteDatabase,
+  createUnmigratedPrismaSqliteDatabase,
+} from "./prisma";
 
 export type TestDatabase = {
   client: AgentUsageClient;
@@ -150,6 +154,11 @@ export const testDatabases: readonly TestDatabaseFactory[] = [
         },
       };
     },
+  },
+  {
+    name: "prisma + sqlite",
+    create: createPrismaSqliteDatabase,
+    createUnmigrated: createUnmigratedPrismaSqliteDatabase,
   },
 ];
 
