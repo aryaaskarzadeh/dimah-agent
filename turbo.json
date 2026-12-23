@@ -9,7 +9,13 @@
     "npm_config_user_agent",
     "BETTER_AUTH_SECRET",
     "BETTER_AUTH_URL",
-    "OPENAI_API_KEY"
+    "OPENAI_API_KEY",
+    "PORT",
+    "VERCEL_ENV",
+    "VERCEL_GIT_COMMIT_REF",
+    "VERCEL_URL",
+    "NEXT_PUBLIC_SITE_URL",
+    "DOCS_GITHUB_TOKEN"
   ],
   "tasks": {
     "build": {

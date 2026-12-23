@@ -1,0 +1,64 @@
+---
+title: MCP tools
+description: Open an MCP client per subject in connect, return its tools, and let policy drop every name the plan does not allow.
+---
+
+MCP tools belong to the subject. The app opens the client with that
+subject's credential. dimah-agent never sees a raw token and never stores
+one. [`connect`](/docs/server/connect) returns the tools and a `close`.
+[`policy`](/docs/server/tools) returns the names this plan may use.
+
+This guide builds on [Authentication](/docs/guides/authentication).
+
+### Open MCP for the subject [step]
+
+```ts title="lib/agents.ts"
+import { createMCPClient } from "@ai-sdk/mcp";
+import { dimahAgent } from "@dimah-agent/server";
+
+export const agents = dimahAgent({
+  resolveSubject,
+  agents: {
+    support: {
+      model,
+      async connect({ subject }) {
+        const mcp = await createMCPClient({
+          transport: {
+            type: "http",
+            url: process.env.MCP_URL!,
+            headers: {
+              Authorization: `Bearer ${mcpToken(subject.id)}`,
+            },
+          },
+        });
+        return {
+          tools: await mcp.tools(),
+          close: () => mcp.close(),
+        };
+      },
+      policy: () => ({ tools: ["search_code"] }),
+    },
+  },
+});
+```
+
+`mcpToken` is yours. The library does not mint it.
+
+### Keep the allow-list smaller than the server [step]
+
+The MCP server may expose `search_code` and `create_issue`. `policy`
+returns only `search_code`. The model never sees `create_issue`, even if
+`prepareStep` tries to turn it on.
+
+## Check it works
+
+1. Sign in and ask a question that needs `search_code`. The tool runs.
+2. Ask the model to open an issue. `create_issue` is not in the tool set.
+3. Confirm `close` runs after the stream ends. A leaked MCP client is an
+   app bug in `connect`, not a library retry.
+
+## Next steps
+
+- [Tools and policy](/docs/server/tools)
+- [connect](/docs/server/connect)
+- [Credit holds](/docs/guides/credits)

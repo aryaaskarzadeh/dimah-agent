@@ -1,0 +1,48 @@
+---
+title: Plugins
+description: A plugin may admit, settle, or observe a turn, and may add HTTP endpoints. It must not start the model.
+---
+
+`plugins` is an array on the instance. A plugin may add hooks, error
+codes, methods, and HTTP endpoints. `streamText` and `generateText` run
+only on the server begin path.
+
+```ts
+plugins: [usage({ client, quote, toCredits, canReadBudget })];
+```
+
+[`usage()`](/docs/usage) is the first plugin and lives in this repo. A
+third-party plugin SDK is later.
+
+## Hooks
+
+| Hook             | When                                                     |
+| ---------------- | -------------------------------------------------------- |
+| `admit`          | Before the provider. Throw `AgentError` to deny the turn |
+| `beforeProvider` | Immediately before `streamText` or `generateText`        |
+| `settle`         | Provider usage arrived                                   |
+| `release`        | The provider was never called                            |
+| `abandon`        | The provider was called and usage never arrived          |
+
+Admission runs in plugin order. Release and abandon run in reverse.
+
+## Endpoints
+
+Create an endpoint with `createAgentEndpoint`. Its path sits under
+`/{pluginId}/`. The subject is resolved before the handler runs.
+
+```ts
+import { createAgentEndpoint } from "@dimah-agent/server";
+
+createAgentEndpoint("/usage/budget", { method: "GET" }, async (ctx) => ({
+  id: ctx.subject.id,
+}));
+```
+
+A plugin `api` is mounted on the instance under `id`. `usage()` mounts
+`agents.usage`.
+
+## Next steps
+
+- [Usage](/docs/usage)
+- [Errors](/docs/server/errors)

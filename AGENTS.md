@@ -7,7 +7,7 @@ alwaysApply: true
 
 This repository is the library workspace for **dimah-agent**, the server backend for named agents in an app. It is not an agent framework and not an app. The AI SDK runs the turn. This library owns the door: the agent name, the tool allow-list, and, through the usage plugin, the credit hold.
 
-`@dimah-agent/server` and `@dimah-agent/usage` live under `packages/`. The docs app under `apps/` comes after those two work.
+`@dimah-agent/server` and `@dimah-agent/usage` live under `packages/`. The docs app lives under `apps/docs`.
 
 pnpm + Turbo. Tegami versions and publishes. From the root: `pnpm lint`, `pnpm check-types`, `pnpm test`.
 
@@ -35,7 +35,7 @@ The first two packages are the server and the usage plugin. A React package, a C
 | Path                 | Role                                                             |
 | -------------------- | ---------------------------------------------------------------- |
 | `packages/`          | `@dimah-agent/server` and `@dimah-agent/usage`.                  |
-| `apps/`              | The docs app, after those packages work.                         |
+| `apps/`              | The docs app.                                                    |
 | `examples/`          | Workspace demos, after there is a call to make.                  |
 | `tooling/`           | Private shared config. Not published.                            |
 | `docs/agents/`       | Product decisions and release checklists. Not a map of the tree. |
@@ -48,3 +48,5 @@ The first two packages are the server and the usage plugin. A React package, a C
 | [architecture.md](docs/agents/architecture.md) | What to build, what to reuse, and what not to add |
 | [changelog.md](docs/agents/changelog.md)       | Writing a `.tegami` changelog                     |
 | [release.md](docs/agents/release.md)           | Version bump or publish                           |
+| [docs.md](docs/agents/docs.md)                 | Writing a docs page                               |
+| [positioning.md](docs/agents/positioning.md)   | Tagline, landing, and agent-facing copy           |

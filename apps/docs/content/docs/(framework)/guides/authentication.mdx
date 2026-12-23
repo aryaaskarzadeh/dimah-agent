@@ -1,0 +1,94 @@
+---
+title: Authentication
+description: Resolve the subject from Better Auth, Clerk, or Auth.js so a turn without a session is denied before the model is called.
+---
+
+Every app that starts a model turn reads the session on the server first.
+dimah-agent has no auth of its own. [`resolveSubject`](/docs/server/setup)
+returns the caller, or `null`. A missing subject is `SUBJECT_REQUIRED`.
+
+This guide starts from the [Quickstart](/docs/quickstart).
+
+### Read the user from the session [step]
+
+Write one helper that returns the signed-in user's id, or `null`. It takes
+the request, so `resolveSubject` can use it:
+
+<Tabs items={["Better Auth", "Clerk", "Auth.js"]}>
+<Tab value="Better Auth">
+
+```ts title="lib/agents.ts"
+import { dimahAgent } from "@dimah-agent/server";
+import { auth } from "@/lib/auth";
+
+export const agents = dimahAgent({
+  async resolveSubject({ request }) {
+    const session = await auth.api.getSession({ headers: request.headers });
+    return session ? { id: session.user.id } : null;
+  },
+  agents: {
+    support: { model, policy },
+  },
+});
+```
+
+</Tab>
+<Tab value="Clerk">
+
+```ts title="lib/agents.ts"
+import { auth } from "@clerk/nextjs/server";
+import { dimahAgent } from "@dimah-agent/server";
+
+export const agents = dimahAgent({
+  async resolveSubject() {
+    const { userId } = await auth();
+    return userId ? { id: userId } : null;
+  },
+  agents: {
+    support: { model, policy },
+  },
+});
+```
+
+</Tab>
+<Tab value="Auth.js">
+
+```ts title="lib/agents.ts"
+import { dimahAgent } from "@dimah-agent/server";
+import { auth } from "@/auth";
+
+export const agents = dimahAgent({
+  async resolveSubject() {
+    const session = await auth();
+    return session?.user?.id ? { id: session.user.id } : null;
+  },
+  agents: {
+    support: { model, policy },
+  },
+});
+```
+
+</Tab>
+</Tabs>
+
+The library reads only `id`. Extra fields on the subject are yours, and
+`policy`, `connect`, and `quote` receive them.
+
+### Keep the cookie on the chat request [step]
+
+`useChat` must send the session cookie. Same-origin requests do that by
+default. A cross-origin client needs `credentials: "include"` on the
+transport.
+
+## Check it works
+
+1. Call `POST /api/agent/support` with no cookie. Status `401`, code
+   `SUBJECT_REQUIRED`.
+2. Sign in and send a message. The stream starts.
+3. Sign out and send again. Status `401`.
+
+## Next steps
+
+- [MCP tools](/docs/guides/mcp)
+- [Credit holds](/docs/guides/credits)
+- [Security](/docs/server/security)

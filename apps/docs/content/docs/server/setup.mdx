@@ -1,0 +1,60 @@
+---
+title: Setup
+description: Create one dimahAgent() instance with resolveSubject and named agents, then mount handler on your framework.
+---
+
+Create the instance once. Pass `resolveSubject` and a map of named
+agents. Mount `handler` on the path `basePath` names.
+
+```ts title="lib/agents.ts"
+import { openai } from "@ai-sdk/openai";
+import { dimahAgent } from "@dimah-agent/server";
+
+export const agents = dimahAgent({
+  async resolveSubject({ request }) {
+    const session = await auth.api.getSession({ headers: request.headers });
+    return session ? { id: session.user.id } : null;
+  },
+  agents: {
+    support: {
+      model: openai("gpt-4.1-mini"),
+      instructions: "You are the support agent.",
+      policy: () => ({ tools: ["search_code"] }),
+    },
+  },
+});
+```
+
+```ts title="app/api/agent/[...path]/route.ts"
+import { agents } from "@/lib/agents";
+
+export const POST = agents.handler;
+export const GET = agents.handler;
+```
+
+`GET` is required when a plugin adds a GET endpoint, such as the usage
+budget read.
+
+## API Reference
+
+| Option               | Type                               | Default        | Description                                   |
+| -------------------- | ---------------------------------- | -------------- | --------------------------------------------- |
+| `resolveSubject`     | `({ request }) => Subject \| null` | required       | Reads the caller. The library reads only `id` |
+| `agents`             | `Record<string, AgentDefinition>`  | required       | Named agents the browser may call             |
+| `plugins`            | `AgentPlugin[]`                    | `[]`           | Admission, settlement, and extra endpoints    |
+| `basePath`           | `string`                           | `"/api/agent"` | Path the handler is mounted on                |
+| `maxRequestBodySize` | `number`                           | `1048576`      | Chat body cap in bytes                        |
+
+### Instance
+
+| Property       | Type                                  | Description                                        |
+| -------------- | ------------------------------------- | -------------------------------------------------- |
+| `handler`      | `(request) => Promise<Response>`      | HTTP entry. Mount it on `basePath`                 |
+| `api.generate` | `(input) => Promise<GenerateOutcome>` | In-process turn for a job                          |
+| `routes`       | `AgentRoute[]`                        | Routes the handler serves, including plugin routes |
+| `$ERROR_CODES` | `Record<string, number>`              | Server codes plus plugin codes                     |
+
+## Next steps
+
+- [Agents](/docs/server/agents)
+- [Handler](/docs/server/handler)

@@ -1,0 +1,5 @@
+{
+  "title": "Guides",
+  "description": "Authentication, MCP tools, credit holds, and background jobs",
+  "pages": ["authentication", "mcp", "credits", "jobs"]
+}

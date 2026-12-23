@@ -16,3 +16,5 @@ Do not copy a dimah-s3 package this file does not name. React, a CLI, framework 
 | [architecture.md](./architecture.md) | Adding a package or a feature, or continuing the design |
 | [changelog.md](./changelog.md)       | Writing or editing a `.tegami` changelog                |
 | [release.md](./release.md)           | Tegami version bump / publish                           |
+| [docs.md](./docs.md)                 | Writing a docs page                                     |
+| [positioning.md](./positioning.md)   | Tagline, landing, and agent-facing copy                 |

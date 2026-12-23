@@ -21,7 +21,7 @@ pnpm test
 | -------------- | ---------------------------------------------------- |
 | `packages/`    | `@dimah-agent/server` and `@dimah-agent/usage`       |
 | `examples/`    | The Next.js demo of a named-agent turn               |
-| `apps/`        | The docs app, after those packages                   |
+| `apps/`        | The docs site: landing, docs, blog, and LLM routes   |
 | `tooling/`     | Shared TypeScript, ESLint, Vitest, and tsdown config |
 | `docs/agents/` | Decisions and release checklists                     |
 

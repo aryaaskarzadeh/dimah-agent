@@ -1,0 +1,7 @@
+{
+  "title": "Usage",
+  "description": "Credit holds, settlement, schema, and adapters",
+  "icon": "Wallet",
+  "root": true,
+  "pages": ["index", "setup", "quote", "holds", "budgets", "schema", "adapters"]
+}

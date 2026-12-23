@@ -1,0 +1,7 @@
+{
+  "title": "Server",
+  "description": "dimahAgent, the handler, tools, MCP, plugins, and errors",
+  "icon": "Server",
+  "root": true,
+  "pages": ["index", "setup", "(concepts)", "---Extend---", "(plugins)"]
+}

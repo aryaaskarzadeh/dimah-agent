@@ -1,0 +1,18 @@
+# Built shadcn registry (pnpm registry:build)
+/public/r
+
+# Fumadocs generated content
+.source
+
+# Next.js
+/.next/
+/out/
+/build
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment
+.env*.local
+
+# Vercel
+.vercel

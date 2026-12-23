@@ -1,0 +1,43 @@
+---
+title: Overview
+description: The usage plugin reserves every budget for a turn before the model is called, then settles from provider usage.
+icon: Wallet
+---
+
+[`@dimah-agent/usage`](https://www.npmjs.com/package/@dimah-agent/usage)
+is the usage plugin for `@dimah-agent/server`. It reserves every budget
+for a turn in one transaction, or reserves none, then settles from
+provider usage.
+
+```ts
+import { usage } from "@dimah-agent/usage";
+
+plugins: [
+  usage({
+    client,
+    quote,
+    toCredits,
+    canReadBudget,
+  }),
+];
+```
+
+Without this plugin, a turn still requires a subject and a known agent,
+and tools outside `policy` are removed. There is no ledger. An app that
+charges installs `usage()`.
+
+The app does not install `fumadb`. The plugin owns the schema.
+
+## Next steps
+
+<Cards>
+  <Card title="Setup" href="/docs/usage/setup">
+    Create the client, generate the schema, and install the plugin.
+  </Card>
+  <Card title="Holds" href="/docs/usage/holds">
+    pending, liable, settled, and released.
+  </Card>
+  <Card title="Quote" href="/docs/usage/quote">
+    hold, budgets, and toCredits.
+  </Card>
+</Cards>

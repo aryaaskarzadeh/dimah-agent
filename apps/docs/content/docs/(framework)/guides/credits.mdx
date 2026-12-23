@@ -1,0 +1,79 @@
+---
+title: Credit holds
+description: Install the usage plugin so two overlapping turns cannot both spend, and settle from provider usage after the model returns.
+---
+
+A balance check, then a model call, races. Two overlapping requests both
+pass and both spend. [`usage()`](/docs/usage) reserves every budget for
+the turn in one transaction, or reserves none, before the provider is
+called.
+
+This guide builds on [Authentication](/docs/guides/authentication). Schema
+setup is on [Usage setup](/docs/usage/setup).
+
+### Install the plugin [step]
+
+```ts title="lib/agents.ts"
+import { dimahAgent } from "@dimah-agent/server";
+import { AgentUsage, usage } from "@dimah-agent/usage";
+import { drizzleAdapter } from "@dimah-agent/usage/adapters/drizzle";
+
+const client = AgentUsage.client(
+  drizzleAdapter({ db, provider: "postgresql" }),
+);
+
+export const agents = dimahAgent({
+  resolveSubject,
+  agents: { support: { model, policy } },
+  plugins: [
+    usage({
+      client,
+      quote: ({ subject }) => ({
+        hold: 200,
+        budgets: [{ id: `month:${subject.id}`, limit: 1000 }],
+      }),
+      toCredits: ({ usage: tokens }) =>
+        (tokens.inputTokens ?? 0) + (tokens.outputTokens ?? 0) * 4,
+      canReadBudget: ({ subject, id }) => id === `month:${subject.id}`,
+    }),
+  ],
+});
+```
+
+`quote` and `toCredits` are yours. The library does not know Stripe or a
+price list.
+
+### Read the budget from the browser [step]
+
+```ts
+const response = await fetch(
+  `/api/agent/usage/budget?id=${encodeURIComponent(`month:${userId}`)}`,
+);
+```
+
+`canReadBudget` decides who may read that id. The in-process
+`agents.usage.budget({ id })` does not use that check.
+
+### Release expired holds from a cron [step]
+
+```ts
+await agents.usage.releaseExpired();
+```
+
+A pending hold expires by releasing. A liable hold expires by keeping the
+full amount. See [Holds](/docs/usage/holds).
+
+## Check it works
+
+1. Set the monthly limit to 100 and the hold to 80. Send two overlapping
+   turns. One streams. The other returns `402` with `QUOTA_EXCEEDED`.
+2. Retry the same user message after it settled. Status `409`, code
+   `TURN_SETTLED`.
+3. Read the budget. `used` matches the settled credits, not the hold,
+   after settlement.
+
+## Next steps
+
+- [Holds](/docs/usage/holds)
+- [Quote and credits](/docs/usage/quote)
+- [Jobs](/docs/guides/jobs)

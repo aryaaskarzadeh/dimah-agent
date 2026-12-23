@@ -1,0 +1,36 @@
+---
+title: Agents
+description: A named agent holds the model, optional instructions, connect, policy, prepareStep, and a step ceiling.
+---
+
+Each key in `agents` is a name the browser may send. The definition holds
+the model and the rules for that name. The browser never sends the model.
+
+```ts
+support: {
+  model: openai("gpt-4.1-mini"),
+  instructions: "You are the support agent.",
+  maxSteps: 8,
+  connect,
+  policy,
+  prepareStep,
+}
+```
+
+## API Reference
+
+| Option         | Type                       | Default         | Description                                                |
+| -------------- | -------------------------- | --------------- | ---------------------------------------------------------- |
+| `model`        | `LanguageModel`            | required        | The AI SDK model. Keys stay in the app                     |
+| `instructions` | `string`                   | —               | System instructions for this agent                         |
+| `maxSteps`     | `number`                   | `8`             | Tool-loop ceiling. The AI SDK default stops after one step |
+| `connect`      | `(ctx) => AgentConnection` | —               | Opens MCP or other tools for this subject                  |
+| `policy`       | `(ctx) => { tools }`       | `{ tools: [] }` | Allow-list of tool names                                   |
+| `prepareStep`  | `PrepareStepFunction`      | —               | App hook. The server intersects the allow-list after it    |
+
+Without `policy`, the allow-list is empty and the model sees no tools.
+
+## Next steps
+
+- [Tools](/docs/server/tools)
+- [connect](/docs/server/connect)

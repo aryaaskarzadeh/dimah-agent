@@ -1,0 +1,14 @@
+{
+  "title": "Get Started",
+  "description": "Introduction, quickstart, comparison, and app guides",
+  "icon": "Rocket",
+  "root": true,
+  "pages": [
+    "index",
+    "quickstart",
+    "comparison",
+    "guides",
+    "---Reference---",
+    "(resources)"
+  ]
+}

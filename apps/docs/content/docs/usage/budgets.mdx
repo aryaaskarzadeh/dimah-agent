@@ -1,0 +1,47 @@
+---
+title: Budgets
+description: Read a budget in process or over HTTP, and release expired holds from a cron.
+---
+
+`agents.usage.budget({ id })` returns `used`, `limit`, and `remaining`.
+The HTTP route is `GET /api/agent/usage/budget?id=`. `canReadBudget`
+decides who may read that id over HTTP. The in-process call does not use
+that check.
+
+```ts
+const snapshot = await agents.usage.budget({ id: `month:${userId}` });
+```
+
+```ts
+await agents.usage.releaseExpired();
+```
+
+`releaseExpired` releases holds that are still pending: the provider was
+never called. Liable holds that expired keep the full amount. The app
+runs it from a cron. It is a usage method, not a server method.
+
+The reserve write is a conditional increment: `used` increases by `hold`
+only when `used <= limit - hold`. A generic upsert is not that write.
+
+## API Reference
+
+### budget
+
+| Property    | Type     | Description                                     |
+| ----------- | -------- | ----------------------------------------------- |
+| `id`        | `string` | The budget id                                   |
+| `used`      | `number` | Credits currently charged, including open holds |
+| `limit`     | `number` | The limit `quote` last wrote                    |
+| `remaining` | `number` | `max(0, limit - used)`                          |
+
+### releaseExpired
+
+| Property   | Type     | Description                            |
+| ---------- | -------- | -------------------------------------- |
+| `released` | `number` | Pending holds that were refunded       |
+| `kept`     | `number` | Liable holds that kept the full amount |
+
+## Next steps
+
+- [Holds](/docs/usage/holds)
+- [Credit holds](/docs/guides/credits)

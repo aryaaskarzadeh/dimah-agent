@@ -1,0 +1,46 @@
+---
+title: Background jobs
+description: Call api.generate from a job with an idempotency key, on the same begin path as the HTTP handler.
+---
+
+A job must not fake a `Request` and must not call `streamText` on its own.
+[`api.generate`](/docs/server/generate) uses the same begin path as
+`handler`: subject, admit, connect, policy, then the model.
+
+This guide builds on [Credit holds](/docs/guides/credits). Without
+`usage()`, `generate` still requires a subject and a known agent.
+
+### Call generate from the job [step]
+
+```ts title="jobs/summarize.ts"
+import { agents } from "@/lib/agents";
+
+export async function summarize(userId: string, prompt: string, jobId: string) {
+  return agents.api.generate({
+    agent: "support",
+    subject: { id: userId },
+    prompt,
+    idempotencyKey: jobId,
+  });
+}
+```
+
+`idempotencyKey` plays the same role as the user message id. A retry with
+the same key does not spend twice.
+
+### Pass the subject the job already knows [step]
+
+The job does not read a cookie. It passes the subject the app already
+resolved when it enqueued the work. An empty `id` is `SUBJECT_REQUIRED`.
+
+## Check it works
+
+1. Run the job twice with the same `idempotencyKey`. The second call is
+   `TURN_SETTLED` when usage is installed.
+2. Run it with an unknown agent. The call throws `AGENT_UNKNOWN`.
+3. Confirm the job never constructs a `Request` for the handler.
+
+## Next steps
+
+- [generate](/docs/server/generate)
+- [Holds](/docs/usage/holds)

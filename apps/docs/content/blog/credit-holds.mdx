@@ -1,0 +1,24 @@
+---
+title: Why a credit hold comes before the model
+description: A balance check, then a model call, races. The usage plugin reserves every budget in one transaction, or reserves none.
+date: 2026-12-23
+tags: [Guide]
+authors: [dimah]
+---
+
+Two overlapping requests both read a balance of 100. Both see room for a
+hold of 80. Both call the provider. Both spend.
+
+The usage plugin does not check, then call. It reserves every budget in
+one transaction, with a conditional increment: `used` increases by
+`hold` only when `used <= limit - hold`. One request wins. The other
+gets `QUOTA_EXCEEDED`.
+
+A hold is `pending`, then `liable` immediately before the provider, then
+`settled` or `released`. A crash after the provider accepted the call is
+not a refund. Settlement uses the end event's `usage`, the sum of every
+step.
+
+The app still owns `quote` and `toCredits`. The library does not know
+Stripe. See [Credit holds](/docs/guides/credits) and
+[Holds](/docs/usage/holds).

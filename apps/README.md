@@ -1,5 +1,5 @@
 # apps/
 
-Applications that ship from this repo. Empty on purpose.
+Applications that ship from this repo.
 
-The docs app is added here after `@dimah-agent/server` and `@dimah-agent/usage` exist and a real call works. `nextjs.json` in `@workspace/typescript-config` is the TypeScript preset for it. React and Next ESLint configs are added with that app, not before.
+`docs/` is the documentation site: landing, docs, blog, Markdown twins, `llms.txt`, and OG images. From the repo root: `pnpm --filter docs dev`.

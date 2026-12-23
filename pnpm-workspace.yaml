@@ -12,6 +12,8 @@ catalog:
   "@types/react": ^19.3.4
   "@types/react-dom": ^19.3.0
   tailwindcss: 4.3.5
+  "@tailwindcss/postcss": 4.3.5
+  zod: 4.6.7
   typescript: 7.1.2
   eslint: ^10.17.0
   "@eslint/js": ^10.0.1
@@ -65,6 +67,11 @@ minimumReleaseAgeExclude:
   - "@typescript/typescript-sunos-x64@7.1.2"
   - "@typescript/typescript-win32-arm64@7.1.2"
   - "@typescript/typescript-win32-x64@7.1.2"
+  # Released 2026-12-18. The docs app pins this Fumadocs release.
+  # Drop once those versions are a day old.
+  - fumadocs-core@17.0.2
+  - fumadocs-mdx@16.1.5
+  - fumadocs-ui@17.0.2
 
 allowBuilds:
   "@prisma/engines": true

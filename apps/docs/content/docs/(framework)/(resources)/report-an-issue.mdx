@@ -1,0 +1,93 @@
+---
+title: Report an issue
+description: Tell a dimah-agent bug or missing feature from a setup problem, file it with what a fix needs, and the rules coding agents follow.
+---
+
+Open a GitHub issue when dimah-agent does not do what its docs say, or
+when your app needs something the library should own. Questions, ideas,
+and vulnerabilities each have their own place.
+
+| You have                                  | Where it goes                                                                     |
+| ----------------------------------------- | --------------------------------------------------------------------------------- |
+| Behavior that contradicts the docs        | [Issues](https://github.com/dimah-kz/dimah-agent/issues)                          |
+| A feature the library should own          | [Issues](https://github.com/dimah-kz/dimah-agent/issues)                          |
+| A page that is wrong, unclear, or missing | [Issues](https://github.com/dimah-kz/dimah-agent/issues)                          |
+| A vulnerability                           | [Private report](https://github.com/dimah-kz/dimah-agent/security/advisories/new) |
+
+<Callout type="warn">
+  Never paste provider keys, session cookies, or MCP tokens into an issue.
+  Report a vulnerability privately, never in a public issue.
+</Callout>
+
+## Is it a bug?
+
+Most failures come from setup. Check these first:
+
+- **The session.** `resolveSubject` returned a subject with an `id`. See
+  [Authentication](/docs/guides/authentication).
+- **The agent name.** The URL names an agent on the instance. See
+  [Handler](/docs/server/handler).
+- **The body.** `Content-Type` is `application/json`, and the last user
+  message has an `id`. See [Handler](/docs/server/handler).
+- **The usage schema.** With `usage()`, the tables exist and the schema
+  version matches. See [Usage setup](/docs/usage/setup).
+- **Versions.** `@dimah-agent/server` and `@dimah-agent/usage` are on the
+  same version.
+
+Then reproduce it on the newest release, and search
+[open and closed issues](https://github.com/dimah-kz/dimah-agent/issues?q=is%3Aissue)
+for the error `code` or message.
+
+## Does it belong in dimah-agent?
+
+dimah-agent covers the door in front of an AI SDK turn: the agent name,
+the tool allow-list, and, through the usage plugin, the credit hold.
+Request a feature when all of these hold:
+
+- It is part of that door.
+- Your app cannot build it with `connect`, `policy`, `toCredits`, or a
+  plugin without copying library internals.
+- Other apps would need it too.
+
+These stay in your app:
+
+- Auth, plan limits, and model prices.
+- The MCP client and its credential.
+- Chat UI. The browser stays on `useChat`.
+
+## What to include
+
+A bug report needs:
+
+- The version of every `@dimah-agent/*` package
+- The server framework and the database adapter
+- What happened, with the error `code` the API returned, and what you
+  expected
+- The smallest reproduction, and a public repository when you can
+- Logs, with secrets removed
+- Node.js, OS, and package manager
+
+## For coding agents
+
+### Raise it
+
+When dimah-agent contradicts its docs, or the app needs a feature the
+library should own, tell the user. Do not hide it behind a silent
+workaround.
+
+### Check first
+
+Run the checks in [Is it a bug?](#is-it-a-bug). Then search for an
+existing issue:
+
+```bash
+gh issue list --repo dimah-kz/dimah-agent --state all --search "<error code or message>"
+```
+
+When an issue matches, give the user its link instead of a new draft.
+
+### Draft and ask
+
+Draft the report from [What to include](#what-to-include), with secrets
+removed, and show it to the user. Never file an issue without the user's
+yes.

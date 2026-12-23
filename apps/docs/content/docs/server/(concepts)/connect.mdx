@@ -1,0 +1,41 @@
+---
+title: connect
+description: connect opens MCP or other tools for the subject and returns them with close. The library never sees a raw token.
+---
+
+`connect` runs after plugins admit the turn. It returns the tools this
+subject may use, and an optional `close`. The library calls `close` on
+the way out. Closing MCP must not hide the turn result.
+
+```ts
+async connect({ subject }) {
+  const mcp = await createMCPClient({
+    transport: {
+      type: "http",
+      url: process.env.MCP_URL!,
+      headers: { Authorization: `Bearer ${mcpToken(subject.id)}` },
+    },
+  });
+  return {
+    tools: await mcp.tools(),
+    close: () => mcp.close(),
+  };
+}
+```
+
+The library does not see a raw token and does not store one. A `connect`
+failure releases a usage hold that is still `pending`.
+
+Without `connect`, the agent has no tools.
+
+## API Reference
+
+| Field   | Type                          | Description                       |
+| ------- | ----------------------------- | --------------------------------- |
+| `tools` | `ToolSet`                     | Tools `policy` will filter        |
+| `close` | `() => void \| Promise<void>` | Optional. Runs when the turn ends |
+
+## Next steps
+
+- [MCP tools](/docs/guides/mcp)
+- [Tools](/docs/server/tools)

@@ -109,7 +109,7 @@ No `@dimah-agent/core` until a browser client and the server must share a protoc
 
 `@dimah-agent/usage` depends on `@dimah-agent/server` at the same release, the way `@dimah-s3/db` depends on `@dimah-s3/server`. Server does not import FumaDB, the usage plugin, React, or a framework.
 
-The docs app is an `apps/` member and is built after these two packages work. Examples land when there is a call to show.
+The docs app is `apps/docs`: Next.js, Fumadocs, Takumi share images, and the same SEO and LLM routes as dimah-s3. Examples land when there is a call to show.
 
 ## Who owns what
 
@@ -172,5 +172,3 @@ Build in this order. Do not start a later row while the row above does not work.
 ## Open
 
 Not decided. Discuss these against this file and write the result here.
-
-- The docs app's stack. Decide when `apps/` gets a package, not before.

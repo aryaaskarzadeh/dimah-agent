@@ -1,0 +1,21 @@
+---
+title: Introducing dimah-agent
+description: The server backend for named agents. The browser sends a name. The server owns the model, the tools, and whether the turn starts.
+date: 2026-12-23
+tags: [Announcement]
+authors: [dimah]
+---
+
+The AI SDK already runs the turn. What apps keep rewriting is the door
+in front of it: a session check, a named agent, a tool filter, and a
+credit hold that two overlapping requests cannot both pass.
+
+dimah-agent is that door. One `dimahAgent()` instance, a `handler` you
+mount, `api.generate` for a job, and `usage()` when the app charges.
+
+```npm
+npm i @dimah-agent/server ai
+```
+
+The browser stays on `useChat`. Provider keys stay on the server. Read
+the [Introduction](/docs) and the [Quickstart](/docs/quickstart).

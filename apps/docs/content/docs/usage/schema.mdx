@@ -1,0 +1,28 @@
+---
+title: Schema
+description: The usage plugin owns four tables. The app does not install fumadb. Postgres is the first production database.
+---
+
+FumaDB defines the tables and runs the transaction. The app does not
+install `fumadb`.
+
+| Table               | Role                                               |
+| ------------------- | -------------------------------------------------- |
+| `usage_budget`      | `id`, `used`, `limit_credits`                      |
+| `usage_hold`        | One reservation for a turn                         |
+| `usage_hold_budget` | Which budgets that hold charged                    |
+| `usage_turn_lock`   | One open turn per subject, agent, and user message |
+
+The schema version is `USAGE_SCHEMA_VERSION`. A mismatch is
+`STORE_UNAVAILABLE`. The turn is denied.
+
+The first database is Postgres. SQLite uses the same conditional
+increment. Do not promise MySQL until that increment is correct there.
+
+Generate the schema with `runCli`, or call `migrate(client)` with the
+Kysely adapter. See [Setup](/docs/usage/setup).
+
+## Next steps
+
+- [Adapters](/docs/usage/adapters)
+- [Setup](/docs/usage/setup)

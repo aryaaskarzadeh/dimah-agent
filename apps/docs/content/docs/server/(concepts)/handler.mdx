@@ -1,0 +1,47 @@
+---
+title: Handler
+description: handler is a better-call router. POST /api/agent/:agent starts a turn and returns the AI SDK UI message stream, or a JSON error.
+---
+
+`handler(request)` serves the turn route and every plugin route.
+`agents.routes` lists them at runtime.
+
+The default turn route is `POST /api/agent/:agent`. The body must be
+`application/json` and at most `maxRequestBodySize` bytes. Messages are
+checked with the AI SDK `validateUIMessages`. The response is the UI
+message stream, or a JSON error before any stream byte.
+
+```json
+{
+  "trigger": "submit-message",
+  "messages": [
+    {
+      "id": "msg_1",
+      "role": "user",
+      "parts": [{ "type": "text", "text": "Hello" }]
+    }
+  ]
+}
+```
+
+The user message id is the `id` of the last `user` message. `body.id` is
+the chat id. The top-level `messageId` is unset on a normal send.
+
+`resume-stream` is `STREAM_NOT_RESUMABLE`. This handler does not resume a
+stream.
+
+## Request rules
+
+| Check              | Error                                              |
+| ------------------ | -------------------------------------------------- |
+| No subject         | `SUBJECT_REQUIRED` 401                             |
+| Unknown agent      | `AGENT_UNKNOWN` 404                                |
+| Body is not JSON   | `UNSUPPORTED_MEDIA_TYPE` 415 or `INVALID_BODY` 400 |
+| Body over the cap  | `REQUEST_TOO_LARGE` 413                            |
+| No user message id | `MESSAGE_ID_REQUIRED` 400                          |
+| Unknown path       | `ROUTE_NOT_FOUND` 404                              |
+
+## Next steps
+
+- [Errors](/docs/server/errors)
+- [generate](/docs/server/generate)

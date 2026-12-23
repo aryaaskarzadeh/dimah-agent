@@ -1,0 +1,43 @@
+---
+title: Comparison
+description: How dimah-agent compares with the AI SDK alone, a hand-written route, and a shared LLM gateway, and when each one is the better pick.
+icon: Scale
+---
+
+The AI SDK already runs the model call, the tool loop, and the browser
+chat. dimah-agent is the door in front of that turn. A shared gateway sits
+in front of many products. The question is which layer you want to own.
+
+## At a glance
+
+| Pick                     | When you want                                                                                                           |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| **dimah-agent**          | Named agents in an app: the server owns the model, the tools, and whether the turn starts, with an optional credit hold |
+| **AI SDK alone**         | One route, no credit hold, and you are happy to own the session check and the tool filter                               |
+| **A hand-written route** | A spike. The next route, or a later `prepareStep`, will skip the filter                                                 |
+| **LiteLLM**              | A shared gateway for many products and coding agents, as the source of truth for that deployment                        |
+
+## Feature comparison
+
+|                                     | dimah-agent                  | AI SDK alone               | LiteLLM                       |
+| ----------------------------------- | ---------------------------- | -------------------------- | ----------------------------- |
+| **Kind**                            | In-app door for named agents | Model call and UI stream   | Shared gateway                |
+| **Who owns the model**              | The server instance          | Your route                 | The gateway config            |
+| **Browser contract**                | Agent name                   | Whatever the route accepts | Whatever the gateway accepts  |
+| **Tool allow-list on every step**   | Yes, including `prepareStep` | You write it               | Gateway policies              |
+| **Credit hold before the provider** | `usage()` plugin             | You write it               | Spend tracking on the gateway |
+| **Where the user id lives**         | The app database             | The app                    | The gateway                   |
+| **MCP client**                      | The app, via `connect`       | The app                    | Gateway MCP                   |
+
+## When dimah-agent is the wrong choice
+
+- The product is itself an MCP server. Use `@better-auth/mcp`.
+- Many products share one gateway and the user id does not live in the app
+  database. Use LiteLLM.
+- A boolean plan flag is enough and no credit reservation is required.
+  Keep the AI SDK route, or read entitlements in `policy`.
+
+## Next steps
+
+- [Introduction](/docs)
+- [Quickstart](/docs/quickstart)
