@@ -3,45 +3,28 @@ title: Budgets
 description: Read a budget in process or over HTTP, and release expired holds from a cron.
 ---
 
-`agents.usage.budget({ id })` returns `used`, `limit`, and `remaining`.
-The HTTP route is `GET /api/agent/usage/budget?id=`. `canReadBudget`
-decides who may read that id over HTTP. The in-process call does not use
-that check.
-
 ```ts
 const snapshot = await agents.usage.budget({ id: `month:${userId}` });
+// { id, used, limit, remaining }
 ```
 
 ```ts
-await agents.usage.releaseExpired();
+await fetch(`/api/agent/usage/budget?id=${encodeURIComponent(id)}`);
 ```
 
-`releaseExpired` releases holds that are still pending: the provider was
-never called. Liable holds that expired keep the full amount. The app
-runs it from a cron. It is a usage method, not a server method.
+`canReadBudget` decides who may read that id over HTTP. A refused read is
+`FORBIDDEN`.
 
 The reserve write is a conditional increment: `used` increases by `hold`
-only when `used <= limit - hold`. A generic upsert is not that write.
+only when `used <= limit - hold`. If the row is missing, it is created at
+`used: 0`. If `hold > limit`, or the increment matches no row, the turn
+is `QUOTA_EXCEEDED`.
 
-## API Reference
+## releaseExpired
 
-### budget
+```ts
+const { released, kept } = await agents.usage.releaseExpired();
+```
 
-| Property    | Type     | Description                                     |
-| ----------- | -------- | ----------------------------------------------- |
-| `id`        | `string` | The budget id                                   |
-| `used`      | `number` | Credits currently charged, including open holds |
-| `limit`     | `number` | The limit `quote` last wrote                    |
-| `remaining` | `number` | `max(0, limit - used)`                          |
-
-### releaseExpired
-
-| Property   | Type     | Description                            |
-| ---------- | -------- | -------------------------------------- |
-| `released` | `number` | Pending holds that were refunded       |
-| `kept`     | `number` | Liable holds that kept the full amount |
-
-## Next steps
-
-- [Holds](/docs/usage/holds)
-- [Credit holds](/docs/guides/credits)
+Pending holds past `pendingTtlMs` (default 15 minutes) are refunded.
+Liable holds past `liableTtlMs` (default 1 hour) keep the full amount.

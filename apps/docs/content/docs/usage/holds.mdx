@@ -3,37 +3,26 @@ title: Holds
 description: A hold is pending, then liable before the provider, then settled or released. A crash after the provider accepted the call is not a refund.
 ---
 
-A hold is `pending`, then `liable` immediately before the provider is
-called, then `settled` or `released`.
+| Status     | Meaning                                                     |
+| ---------- | ----------------------------------------------------------- |
+| `pending`  | Reserved. The provider has not been called                  |
+| `liable`   | The provider was called                                     |
+| `settled`  | Usage arrived. `used` moved from the hold to actual credits |
+| `released` | The provider was never called. The hold was refunded        |
 
-| Status     | Meaning                                                                  |
-| ---------- | ------------------------------------------------------------------------ |
-| `pending`  | Reserved. The provider has not been called                               |
-| `liable`   | The provider was called. A crash is not a refund                         |
-| `settled`  | Provider usage arrived. `used` moved from the hold to the actual credits |
-| `released` | The provider was never called. The hold was refunded                     |
+A pending hold expires by releasing. A liable hold expires by keeping the
+full amount.
 
-A pending hold expires by releasing. A liable hold expires by keeping
-the full amount. Run [`releaseExpired`](/docs/usage/budgets) from a cron.
-
-`connect` runs after reserve. A `connect` failure releases a hold that
-is still `pending`. An abort settles from the finished steps when those
-steps reported tokens. An abort with no finished step keeps the hold
-until `releaseExpired` keeps the full amount.
+Settlement writes `used = used - reserved + actual`, even when `actual`
+is greater than the hold or the result passes `limit`.
 
 ## Replay
 
-The chat id is not a key: one chat has many turns. The key is subject,
-agent, and user message id.
+The key is subject, agent, and user message id. The chat id is not a key.
 
-| Case                                                       | Code                  |
+| Case                                                       | Result                |
 | ---------------------------------------------------------- | --------------------- |
 | Same `submit-message` or `generate` while the hold is open | `TURN_IN_PROGRESS`    |
 | Same `submit-message` or `generate` after settle           | `TURN_SETTLED`        |
 | `regenerate-message` after settle                          | Reserves again        |
 | A `released` hold                                          | May be reserved again |
-
-## Next steps
-
-- [Quote](/docs/usage/quote)
-- [Budgets](/docs/usage/budgets)

@@ -92,7 +92,85 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/docs/guides",
-        destination: "/docs/guides/authentication",
+        destination: "/docs/quickstart",
+        permanent: true,
+      },
+      {
+        source: "/docs/guides/authentication",
+        destination: "/docs/quickstart",
+        permanent: true,
+      },
+      { source: "/docs/guides/mcp", destination: "/docs/mcp", permanent: true },
+      {
+        source: "/docs/guides/credits",
+        destination: "/docs/usage",
+        permanent: true,
+      },
+      {
+        source: "/docs/guides/jobs",
+        destination: "/docs/generate",
+        permanent: true,
+      },
+      { source: "/docs/comparison", destination: "/docs", permanent: true },
+      {
+        source: "/docs/report-an-issue",
+        destination: "/docs",
+        permanent: true,
+      },
+      { source: "/docs/server", destination: "/docs", permanent: true },
+      {
+        source: "/docs/server/setup",
+        destination: "/docs/quickstart",
+        permanent: true,
+      },
+      {
+        source: "/docs/server/handler",
+        destination: "/docs/handler",
+        permanent: true,
+      },
+      {
+        source: "/docs/server/generate",
+        destination: "/docs/generate",
+        permanent: true,
+      },
+      {
+        source: "/docs/server/agents",
+        destination: "/docs/agents",
+        permanent: true,
+      },
+      {
+        source: "/docs/server/tools",
+        destination: "/docs/tools",
+        permanent: true,
+      },
+      {
+        source: "/docs/server/connect",
+        destination: "/docs/mcp",
+        permanent: true,
+      },
+      {
+        source: "/docs/server/plugins",
+        destination: "/docs/plugins",
+        permanent: true,
+      },
+      {
+        source: "/docs/server/errors",
+        destination: "/docs/errors",
+        permanent: true,
+      },
+      {
+        source: "/docs/server/security",
+        destination: "/docs",
+        permanent: true,
+      },
+      {
+        source: "/docs/usage/setup",
+        destination: "/docs/usage",
+        permanent: true,
+      },
+      {
+        source: "/docs/usage/adapters",
+        destination: "/docs/usage",
         permanent: true,
       },
       ...alternateHosts.flatMap((host) => [

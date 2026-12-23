@@ -1,0 +1,28 @@
+---
+title: Agents
+description: Each key in agents is a name the browser may send. The definition holds the model and the rules for that name.
+---
+
+```ts
+agents: {
+  support: {
+    model: openai("gpt-4.1-mini"),
+    instructions: "You are the support agent.",
+    maxSteps: 8,
+    connect,
+    policy,
+    prepareStep,
+  },
+}
+```
+
+The browser sends `support`. It does not send the model.
+
+| Option         | Default         |                                                            |
+| -------------- | --------------- | ---------------------------------------------------------- |
+| `model`        | required        | AI SDK `LanguageModel`. Keys stay in the app               |
+| `instructions` | —               | System instructions                                        |
+| `maxSteps`     | `8`             | Tool-loop ceiling. The AI SDK default stops after one step |
+| `connect`      | —               | Opens tools for this subject. See [MCP](/docs/mcp)         |
+| `policy`       | `{ tools: [] }` | Allow-list. See [Tools](/docs/tools)                       |
+| `prepareStep`  | —               | App hook. The server intersects the allow-list after it    |

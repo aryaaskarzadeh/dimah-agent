@@ -1,0 +1,52 @@
+---
+title: Overview
+description: dimah-agent is the server backend for named agents. The browser sends a name. The server owns the model, the tools, and whether the turn starts.
+icon: House
+---
+
+The AI SDK runs `streamText`, the tool loop, and `useChat`. dimah-agent
+is the door in front of that turn.
+
+The browser sends an agent name. The instance looks up the model, resolves
+the subject, filters tools, and starts the model only after plugins allow
+the turn.
+
+```ts
+export const agents = dimahAgent({
+  resolveSubject,
+  agents: {
+    support: { model, policy, connect },
+  },
+  plugins: [usage({ client, quote, toCredits, canReadBudget })],
+});
+```
+
+## What stays wrong by hand
+
+1. A balance is checked, then the model is called. Two overlapping
+   requests both pass and both spend.
+2. One route filters tools. The next route, or a later `prepareStep`,
+   shows the model a tool the plan did not allow.
+
+## Packages
+
+| Package               | Role                                                         |
+| --------------------- | ------------------------------------------------------------ |
+| `@dimah-agent/server` | Instance, `handler`, `api.generate`, allow-list, plugin host |
+| `@dimah-agent/usage`  | Credit hold, settlement, schema, Drizzle, Prisma, Kysely     |
+
+Without `usage()`, a turn still needs a subject and a known agent, and
+tools outside `policy` are removed. There is no ledger.
+
+## What this is not
+
+- Not an agent loop. The AI SDK runs the loop.
+- Not a chat protocol. The browser stays on `useChat`.
+- Not an MCP client. The app opens MCP in `connect`.
+- Not auth. `resolveSubject` reads the session.
+- Not a price list. The app passes `toCredits`.
+
+## Next
+
+- [Quickstart](/docs/quickstart)
+- [The turn](/docs/turn)

@@ -1,7 +1,7 @@
 import "./global.css";
 import { Body } from "@/app/layout.client";
 import { RootProvider } from "fumadocs-ui/provider/next";
-import { Geist } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
 import type { Metadata, Viewport } from "next";
 import { themeColors } from "@/lib/theme";
 import { cn } from "cn";
@@ -24,13 +24,16 @@ const fontSans = Geist({
   variable: "--font-sans",
 });
 
+const fontMono = Geist_Mono({
+  subsets: ["latin"],
+  variable: "--font-mono",
+});
+
 const siteUrl = getSiteUrl();
 const indexable = isPublicDocsDeploy();
 
-/** Home and docs are prerendered. Request-time rendering fails the build. */
 export const ensureStatic = "navigation";
 
-/** Browser chrome follows the system theme, like the page does by default. */
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: themeColors.light },
@@ -58,7 +61,6 @@ export const metadata: Metadata = {
     siteName: appName,
     title: siteTitle,
     description: siteDescription,
-    // `app/opengraph-image.tsx` adds the image; pages with their own set it.
   },
   twitter: {
     card: "summary_large_image",
@@ -74,27 +76,21 @@ export const metadata: Metadata = {
 
 export default function Layout({ children }: LayoutProps<"/">) {
   return (
-    // In-page links scroll smoothly; `data-scroll-behavior` keeps a
-    // navigation to another page instant.
     <html
       lang="en"
       className={cn(
         fontSans.className,
-        "font-sans motion-safe:scroll-smooth",
+        "font-sans",
         fontSans.variable,
+        fontMono.variable,
       )}
-      data-scroll-behavior="smooth"
       suppressHydrationWarning
     >
       <head>
         <JsonLd data={siteJsonLd(siteUrl.origin)} />
       </head>
       <Body>
-        <RootProvider
-          theme={{
-            enabled: true,
-          }}
-        >
+        <RootProvider theme={{ enabled: true }}>
           <MotionProvider>
             <TooltipProvider>{children}</TooltipProvider>
           </MotionProvider>

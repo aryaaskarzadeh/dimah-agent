@@ -1,25 +1,15 @@
-import {
-  ArrowRight,
-  BadgeCheck,
-  Bot,
-  KeyRound,
-  Puzzle,
-  Server,
-  Shield,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AuthorQuote } from "@/components/author-quote";
-import { Hero } from "@/components/home/hero";
-import { InstallTabs } from "@/components/home/install-tabs";
+import { TurnContract } from "@/components/home/turn-contract";
 import { Logo } from "@/components/logo";
-import { RevealGroup, RevealItem } from "@/components/reveal";
 import { siteAuthor } from "@/lib/author";
 import {
   appName,
   githubRepoUrl,
   npmPackageUrls,
+  siteDescription,
+  siteTagline,
   xProfileUrl,
 } from "@/lib/shared";
 
@@ -29,278 +19,163 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
-const principles: {
-  icon: LucideIcon;
-  title: string;
-  body: string;
-  href: string;
-}[] = [
+const owns = [
   {
-    icon: KeyRound,
-    title: "Your keys, your model",
-    body: "Provider keys stay on the server. The browser sends an agent name.",
-    href: "/docs/server/security",
+    title: "The app",
+    items: [
+      "Session and orgs",
+      "Plan limits and model prices",
+      "Provider keys",
+      "The database",
+      "The MCP client and its credential",
+    ],
   },
   {
-    icon: Server,
-    title: "The server decides",
-    body: "The instance owns the model, the tools, and whether the turn starts.",
-    href: "/docs/server/handler",
-  },
-  {
-    icon: Shield,
-    title: "The allow-list holds",
-    body: "Tools outside policy are removed. prepareStep cannot turn them back on.",
-    href: "/docs/server/tools",
-  },
-  {
-    icon: BadgeCheck,
-    title: "Credits hold first",
-    body: "The usage plugin reserves every budget, or reserves none, before the provider.",
-    href: "/docs/usage/holds",
-  },
-  {
-    icon: Puzzle,
-    title: "Plugins for the rest",
-    body: "usage() is the first plugin. A plugin may admit or settle. It must not start the model.",
-    href: "/docs/server/plugins",
-  },
-  {
-    icon: Bot,
-    title: "Ready for coding agents",
-    body: "Every page in Markdown, llms.txt, and Open Graph cards for each URL.",
-    href: "/docs#for-coding-agents",
+    title: "dimah-agent",
+    items: [
+      "Named agents on one instance",
+      "Subject check before the model",
+      "Tool allow-list on every step",
+      "handler and api.generate on one path",
+      "Credit hold and settlement, with usage()",
+    ],
   },
 ];
-
-function Section({
-  labelledBy,
-  children,
-}: {
-  labelledBy: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section aria-labelledby={labelledBy} className="border-t border-fd-border">
-      <div className="mx-auto w-full max-w-6xl px-6 py-20 sm:py-28">
-        {children}
-      </div>
-    </section>
-  );
-}
-
-/** A section's label in the brand color, then its title, revealed in turn. */
-function SectionHeading({
-  id,
-  eyebrow,
-  title,
-}: {
-  id: string;
-  eyebrow: string;
-  title: string;
-}) {
-  return (
-    <RevealGroup className="mx-auto max-w-2xl text-center">
-      <RevealItem>
-        <p className="text-sm font-medium text-fd-primary">{eyebrow}</p>
-      </RevealItem>
-      <RevealItem>
-        <h2
-          id={id}
-          className="mt-3 text-3xl font-semibold tracking-[-0.025em] text-balance sm:text-4xl"
-        >
-          {title}
-        </h2>
-      </RevealItem>
-    </RevealGroup>
-  );
-}
-
-/**
- * The heart of "Why I built dimah-agent" from the Introduction, as a pull
- * quote: where the idea comes from in muted ink, then what it means in full.
- */
-function Story() {
-  return (
-    <section
-      aria-labelledby="story-heading"
-      className="border-t border-fd-border"
-    >
-      <div className="mx-auto w-full max-w-6xl px-6 py-20 sm:py-28">
-        <RevealGroup gap={0.15}>
-          <RevealItem>
-            <h2
-              id="story-heading"
-              className="mb-8 text-center text-sm font-medium text-fd-muted-foreground"
-            >
-              Why I built dimah-agent
-            </h2>
-          </RevealItem>
-          <RevealItem>
-            <AuthorQuote size="lg">
-              <p>
-                <span className="text-fd-muted-foreground">
-                  dimah-agent brings the Better Auth architecture to agent
-                  turns.
-                </span>{" "}
-                You keep your users, your plans, and your keys, and dimah-agent
-                defines the door in front of the AI SDK turn.
-              </p>
-            </AuthorQuote>
-          </RevealItem>
-          <RevealItem className="mt-8 flex justify-center">
-            <Link
-              href="/docs#why-i-built-dimah-agent"
-              className="group inline-flex items-center gap-1 text-sm font-medium text-fd-muted-foreground transition-colors hover:text-fd-foreground"
-            >
-              Read the story
-              <ArrowRight
-                aria-hidden
-                strokeWidth={1.75}
-                className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5"
-              />
-            </Link>
-          </RevealItem>
-        </RevealGroup>
-      </div>
-    </section>
-  );
-}
 
 export default function HomePage() {
   return (
     <div className="flex flex-1 flex-col">
-      <Hero />
+      <section className="border-b border-fd-border">
+        <div className="mx-auto grid w-full max-w-6xl gap-12 px-6 py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-center lg:py-24">
+          <div>
+            <p className="font-mono text-sm text-fd-primary">
+              @dimah-agent/server
+            </p>
+            <h1 className="mt-4 text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
+              {siteTagline}
+            </h1>
+            <p className="mt-5 max-w-xl text-base leading-7 text-fd-muted-foreground sm:text-lg">
+              {siteDescription} The AI SDK runs the model call. This library is
+              the door in front of that turn.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link
+                href="/docs/quickstart"
+                className="inline-flex h-10 items-center gap-2 rounded-lg bg-fd-primary px-4 text-sm font-medium text-fd-primary-foreground"
+              >
+                Quickstart
+                <ArrowRight aria-hidden className="size-4" />
+              </Link>
+              <a
+                href={githubUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-10 items-center rounded-lg border border-fd-border px-4 text-sm font-medium"
+              >
+                GitHub
+              </a>
+            </div>
+            <pre className="mt-8 overflow-x-auto rounded-lg border border-fd-border bg-fd-card px-4 py-3 font-mono text-sm">
+              npm i @dimah-agent/server ai
+            </pre>
+          </div>
+          <TurnContract />
+        </div>
+      </section>
 
-      <Story />
+      <section className="border-b border-fd-border">
+        <div className="mx-auto w-full max-w-6xl px-6 py-16">
+          <h2 className="text-2xl font-semibold tracking-tight">
+            Two bugs a hand-written route keeps
+          </h2>
+          <div className="mt-8 grid gap-6 md:grid-cols-2">
+            <article className="rounded-xl border border-fd-border p-6">
+              <h3 className="font-medium">Check, then call</h3>
+              <p className="mt-3 text-sm leading-6 text-fd-muted-foreground">
+                A balance is read, then the model is called. Two overlapping
+                requests both pass and both spend.{" "}
+                <Link href="/docs/usage/holds" className="text-fd-primary">
+                  usage()
+                </Link>{" "}
+                reserves every budget in one transaction, or reserves none.
+              </p>
+            </article>
+            <article className="rounded-xl border border-fd-border p-6">
+              <h3 className="font-medium">A filter on one route</h3>
+              <p className="mt-3 text-sm leading-6 text-fd-muted-foreground">
+                One route drops tools. The next route, or a later{" "}
+                <code>prepareStep</code>, shows the model a tool the plan did
+                not allow. The instance intersects the allow-list on every step.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
 
-      <Section labelledBy="principles-heading">
-        <SectionHeading
-          id="principles-heading"
-          eyebrow="Principles"
-          title="Built on a few rules"
-        />
-        <ul className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-fd-border bg-fd-border sm:mt-14 sm:grid-cols-2 lg:grid-cols-3">
-          {principles.map((principle, index) => (
-            <li key={principle.title} className="bg-fd-background">
-              <RevealGroup delay={(index % 3) * 0.1} className="h-full">
-                <Link
-                  href={principle.href}
-                  className="group flex h-full flex-col p-6 transition-colors hover:bg-fd-card sm:p-8"
-                >
-                  <RevealItem pop className="self-start">
-                    <span className="flex size-9 items-center justify-center rounded-lg border border-fd-border bg-fd-card shadow-xs transition-[translate,border-color] duration-300 group-hover:border-fd-foreground/20 motion-safe:group-hover:-translate-y-0.5">
-                      <principle.icon
-                        aria-hidden
-                        strokeWidth={1.75}
-                        className="size-4.5 text-fd-foreground"
-                      />
-                    </span>
-                  </RevealItem>
-                  <RevealItem>
-                    <h3 className="mt-5 inline-flex items-center gap-1.5 font-medium">
-                      {principle.title}
-                      <ArrowRight
-                        aria-hidden
-                        strokeWidth={1.75}
-                        className="size-3.5 text-fd-muted-foreground opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-visible:opacity-100 rtl:rotate-180 rtl:group-hover:-translate-x-0.5"
-                      />
-                    </h3>
-                    <p className="mt-2 text-sm leading-6 text-pretty text-fd-muted-foreground">
-                      {principle.body}
-                    </p>
-                  </RevealItem>
-                </Link>
-              </RevealGroup>
-            </li>
+      <section className="border-b border-fd-border">
+        <div className="mx-auto grid w-full max-w-6xl gap-8 px-6 py-16 md:grid-cols-2">
+          {owns.map((column) => (
+            <div key={column.title}>
+              <h2 className="text-lg font-semibold">{column.title}</h2>
+              <ul className="mt-4 space-y-2 text-sm leading-6 text-fd-muted-foreground">
+                {column.items.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </ul>
-      </Section>
+        </div>
+      </section>
 
-      <Section labelledBy="start-heading">
-        <SectionHeading
-          id="start-heading"
-          eyebrow="Get started"
-          title="Add it to an existing app"
-        />
-        <RevealGroup className="mx-auto mt-10 flex max-w-md flex-col items-center gap-6">
-          <RevealItem className="w-full">
-            <InstallTabs className="w-full" />
-          </RevealItem>
-          <RevealItem>
-            <Link
-              href="/docs/quickstart"
-              className="group inline-flex items-center gap-1 text-sm font-medium text-fd-muted-foreground transition-colors hover:text-fd-foreground"
-            >
-              Follow the quickstart
-              <ArrowRight
-                aria-hidden
-                strokeWidth={1.75}
-                className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5"
-              />
-            </Link>
-          </RevealItem>
-        </RevealGroup>
-      </Section>
+      <section>
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 py-12 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-lg font-semibold">Read the turn path</h2>
+            <p className="mt-1 text-sm text-fd-muted-foreground">
+              Subject, admit, connect, policy, then the model.
+            </p>
+          </div>
+          <Link
+            href="/docs/turn"
+            className="inline-flex items-center gap-2 text-sm font-medium text-fd-primary"
+          >
+            The turn
+            <ArrowRight aria-hidden className="size-4" />
+          </Link>
+        </div>
+      </section>
 
-      <footer className="border-t border-fd-border">
+      <footer className="mt-auto border-t border-fd-border">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 py-8 text-sm text-fd-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
             <Logo />
             <span className="font-medium text-fd-foreground">{appName}</span>
             <span aria-hidden>·</span>
-            <span>MIT License</span>
+            <span>MIT</span>
             <span aria-hidden>·</span>
-            <span>
-              By{" "}
-              <a
-                href={siteAuthor.url}
-                target="_blank"
-                rel="noreferrer"
-                className="transition-colors hover:text-fd-foreground"
-              >
-                {siteAuthor.name}
-              </a>
-            </span>
-          </div>
-          <nav
-            aria-label="Footer"
-            className="flex flex-wrap items-center gap-x-5 gap-y-2"
-          >
-            <Link
-              href="/docs"
-              className="transition-colors hover:text-fd-foreground"
+            <a
+              href={siteAuthor.url}
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-fd-foreground"
             >
+              {siteAuthor.name}
+            </a>
+          </div>
+          <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-2">
+            <Link href="/docs" className="hover:text-fd-foreground">
               Docs
             </Link>
-            <Link
-              href="/blog"
-              className="transition-colors hover:text-fd-foreground"
-            >
+            <Link href="/blog" className="hover:text-fd-foreground">
               Blog
             </Link>
-            <a
-              href={githubUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="transition-colors hover:text-fd-foreground"
-            >
+            <a href={githubUrl} className="hover:text-fd-foreground">
               GitHub
             </a>
-            <a
-              href={npmPackageUrls[0]}
-              target="_blank"
-              rel="noreferrer"
-              className="transition-colors hover:text-fd-foreground"
-            >
+            <a href={npmPackageUrls[0]} className="hover:text-fd-foreground">
               npm
             </a>
-            <a
-              href={xProfileUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="transition-colors hover:text-fd-foreground"
-            >
+            <a href={xProfileUrl} className="hover:text-fd-foreground">
               X
             </a>
           </nav>

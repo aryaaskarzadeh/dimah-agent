@@ -1,0 +1,17 @@
+---
+title: Errors
+description: Handler errors are JSON with a stable code and HTTP status. The catalog is the contract.
+---
+
+Before any stream byte:
+
+```json
+{ "code": "SUBJECT_REQUIRED", "message": "Sign in to start this turn." }
+```
+
+Throw `AgentError` from a plugin to deny a turn with a catalog code. A
+plain `Error` becomes `INTERNAL_ERROR`.
+
+<ErrorCodeTable />
+
+Usage codes apply when `usage()` is installed.

@@ -1,19 +1,18 @@
 ---
 title: The browser sends a name
 description: Named agents keep the model, the tools, and the provider key on the server. The chat client only knows the URL.
-date: 2026-12-23
-tags: [Guide]
+date: 2026-12-22
+tags: [Server]
 authors: [dimah]
 ---
 
-A chat client that sends a model id, a tool list, or a provider key has
-already lost the door. dimah-agent asks the browser for one thing: the
-agent name in the URL.
+A chat client that sends a model id or a tool list has already lost the
+door.
 
-`POST /api/agent/support` looks up `support` on the instance. That
-definition holds the model. `policy` returns the allow-list. `connect`
-opens MCP for the subject. The server deletes every tool the plan did
-not allow, and it does that again on every `prepareStep`.
+`POST /api/agent/support` looks up `support`. That definition holds the
+model. `policy` returns the allow-list. `connect` opens MCP for the
+subject. The server deletes every other tool, and does that again on
+every `prepareStep`.
 
-`useChat` points at that URL. The rest is the AI SDK UI message stream.
-See [Handler](/docs/server/handler) and [Tools](/docs/server/tools).
+`useChat` points at that URL. See [Handler](/docs/handler) and
+[Tools](/docs/tools).

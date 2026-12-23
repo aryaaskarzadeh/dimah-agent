@@ -1,0 +1,30 @@
+---
+title: generate
+description: api.generate runs a turn in process for a job, on the same begin path as handler.
+---
+
+```ts
+const result = await agents.api.generate({
+  agent: "support",
+  subject: { id: userId },
+  prompt: "Summarize the last ticket.",
+  idempotencyKey: jobId,
+});
+
+result.text;
+result.usage;
+```
+
+The job passes the subject it already resolved. It does not read a cookie.
+
+`idempotencyKey` is the user message id for this turn. With `usage()`, a
+retry of a settled key is `TURN_SETTLED`.
+
+| Field            |                                                 |
+| ---------------- | ----------------------------------------------- |
+| `agent`          | A name on the instance                          |
+| `subject`        | `{ id: string }`. Empty id → `SUBJECT_REQUIRED` |
+| `prompt`         | `string` or `ModelMessage[]`                    |
+| `idempotencyKey` | Required                                        |
+
+Unknown agent → `AGENT_UNKNOWN`.

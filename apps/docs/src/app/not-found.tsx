@@ -17,7 +17,7 @@ const destinations = [
   {
     icon: BookOpen,
     title: "Introduction",
-    body: "What dimah-agent is and how its parts fit.",
+    body: "Named agents, the turn path, and the two packages.",
     href: "/docs",
   },
   {
@@ -29,7 +29,7 @@ const destinations = [
   {
     icon: Rss,
     title: "Blog",
-    body: "Releases, guides, and the decisions behind them.",
+    body: "Notes on the turn path and credit holds.",
     href: "/blog",
   },
 ];

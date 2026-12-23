@@ -1,7 +1,7 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "dimah-agent",
-  "description": "The door in front of the AI SDK turn: the server backend for named agents. The browser sends an agent name. The server owns the model, the tools, and whether the turn starts. Credit holds live in the usage plugin. Follows the Better Auth architecture: one server instance, handler, api.generate, and plugins.",
+  "description": "The server backend for named agents. The browser sends an agent name. The server owns the model, the tools, and whether the turn starts. Credit holds live in the usage plugin.",
   "folders": ["apps/docs/content/docs", "packages"],
   "excludeFiles": ["CHANGELOG.md", "AGENTS.md"],
   "rules": [

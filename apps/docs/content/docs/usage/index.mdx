@@ -1,43 +1,61 @@
 ---
-title: Overview
-description: The usage plugin reserves every budget for a turn before the model is called, then settles from provider usage.
-icon: Wallet
+title: Usage
+description: usage() reserves every budget for a turn before the model is called, then settles from provider usage.
 ---
 
-[`@dimah-agent/usage`](https://www.npmjs.com/package/@dimah-agent/usage)
-is the usage plugin for `@dimah-agent/server`. It reserves every budget
-for a turn in one transaction, or reserves none, then settles from
-provider usage.
-
 ```ts
-import { usage } from "@dimah-agent/usage";
+import { AgentUsage, usage } from "@dimah-agent/usage";
+import { drizzleAdapter } from "@dimah-agent/usage/adapters/drizzle";
+
+const client = AgentUsage.client(
+  drizzleAdapter({ db, provider: "postgresql" }),
+);
 
 plugins: [
   usage({
     client,
-    quote,
-    toCredits,
-    canReadBudget,
+    quote: ({ subject }) => ({
+      hold: 200,
+      budgets: [{ id: `month:${subject.id}`, limit: 1000 }],
+    }),
+    toCredits: ({ usage: tokens }) =>
+      (tokens.inputTokens ?? 0) + (tokens.outputTokens ?? 0) * 4,
+    canReadBudget: ({ subject, id }) => id === `month:${subject.id}`,
   }),
 ];
 ```
 
-Without this plugin, a turn still requires a subject and a known agent,
-and tools outside `policy` are removed. There is no ledger. An app that
-charges installs `usage()`.
-
 The app does not install `fumadb`. The plugin owns the schema.
 
-## Next steps
+SQLite uses `provider: "sqlite"`. Prisma and Kysely adapters live at
+`@dimah-agent/usage/adapters/prisma` and `.../kysely`.
 
-<Cards>
-  <Card title="Setup" href="/docs/usage/setup">
-    Create the client, generate the schema, and install the plugin.
-  </Card>
-  <Card title="Holds" href="/docs/usage/holds">
-    pending, liable, settled, and released.
-  </Card>
-  <Card title="Quote" href="/docs/usage/quote">
-    hold, budgets, and toCredits.
-  </Card>
-</Cards>
+## Schema
+
+With Drizzle or Prisma, generate with `runCli` from
+`@dimah-agent/usage/cli` and apply with that ORM.
+
+With Kysely, on an empty database:
+
+```ts
+import { migrate } from "@dimah-agent/usage";
+
+await migrate(client);
+```
+
+See [Schema](/docs/usage/schema).
+
+## Read a budget
+
+```ts
+await agents.usage.budget({ id: `month:${userId}` });
+```
+
+HTTP: `GET /api/agent/usage/budget?id=`. `canReadBudget` gates the HTTP
+read. The in-process call does not use that check.
+
+Cron:
+
+```ts
+await agents.usage.releaseExpired();
+```

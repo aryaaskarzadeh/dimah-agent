@@ -1,47 +1,20 @@
 ---
 title: Quote
-description: quote returns the hold and the budgets for this turn. toCredits turns provider usage into an integer the ledger can settle.
+description: quote returns the hold and the budgets. toCredits turns provider usage into an integer.
 ---
 
-`quote` runs in `admit`. `toCredits` runs in `settle`. Both are app
-callbacks. The library does not know Stripe or a price list.
-
 ```ts
-quote: ({ subject, agent }) => ({
+quote: ({ subject }) => ({
   hold: 200,
-  budgets: [
-    { id: `month:${subject.id}`, limit: plan.monthlyCredits },
-  ],
+  budgets: [{ id: `month:${subject.id}`, limit: 1000 }],
 }),
 toCredits: ({ usage }) =>
   (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0) * 4,
 ```
 
-Each budget is charged the full hold. Budgets are not a split of one
-sum. `hold` must be a positive integer. A turn needs at least one
-budget. Duplicate budget ids are `QUOTE_INVALID`.
+Each budget is charged the full hold. Budgets are not a split of one sum.
 
-Settlement writes `used = used - reserved + actual`, even when `actual`
-is greater than the hold or the result passes `limit`.
+`hold` must be a positive integer. A turn needs at least one budget.
+Duplicate ids, a missing id, or a non-integer are `QUOTE_INVALID`.
 
-## API Reference
-
-### quote
-
-| Field     | Type              | Description                      |
-| --------- | ----------------- | -------------------------------- |
-| `hold`    | `number`          | Credits reserved on every budget |
-| `budgets` | `{ id, limit }[]` | Budgets this turn charges        |
-
-### toCredits
-
-| Argument  | Type                            | Description       |
-| --------- | ------------------------------- | ----------------- |
-| `agent`   | `string`                        | The agent name    |
-| `subject` | `Subject`                       | The caller        |
-| `usage`   | `{ inputTokens, outputTokens }` | Sum of every step |
-
-## Next steps
-
-- [Holds](/docs/usage/holds)
-- [Budgets](/docs/usage/budgets)
+`toCredits` receives the end event's `usage`: the sum of every step.

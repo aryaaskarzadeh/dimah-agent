@@ -11,7 +11,7 @@ import {
   DocsTitle,
   MarkdownCopyButton,
   ViewOptionsPopover,
-} from "fumadocs-ui/layouts/spacious/page";
+} from "fumadocs-ui/layouts/docs/page";
 import { notFound } from "next/navigation";
 import { getMDXComponents } from "@/components/mdx";
 import type { Metadata } from "next";
@@ -27,14 +27,7 @@ import { getSiteUrl } from "@/lib/site-url";
 import { JsonLd } from "@/components/json-ld";
 import { PageUpdated } from "@/components/page-updated";
 import { documentTitle, sectionName } from "@/lib/source/navigation";
-import { enterPart } from "@/lib/motion";
-import { cn } from "cn";
 
-/**
- * Each page enters in order, quick enough not to hold up reading: the title,
- * the description, the actions, then the body. A link to another page plays
- * it again, so moving through the docs feels continuous.
- */
 export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
   const params = await props.params;
   const page = source.getPage(params.slug);
@@ -59,26 +52,18 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
         })}
       />
       <DocsPage toc={toc} full={page.data.full}>
-        <DocsTitle className={enterPart}>{page.data.title}</DocsTitle>
-        <DocsDescription className={cn(enterPart, "mb-0 motion-safe:delay-75")}>
-          {page.data.description}
-        </DocsDescription>
-        <div
-          className={cn(
-            enterPart,
-            "flex flex-row flex-wrap items-center gap-2 border-b pb-6 motion-safe:delay-100",
-          )}
-        >
+        <DocsTitle>{page.data.title}</DocsTitle>
+        <DocsDescription>{page.data.description}</DocsDescription>
+        <div className="flex flex-row flex-wrap items-center gap-2 border-b pb-6">
           <MarkdownCopyButton markdownUrl={markdownUrl} />
           <ViewOptionsPopover
             markdownUrl={markdownUrl}
             githubUrl={githubContentUrl(contentFile, "view")}
           />
         </div>
-        <DocsBody className={cn(enterPart, "motion-safe:delay-150")}>
+        <DocsBody>
           <MDX
             components={getMDXComponents({
-              // this allows you to link to other pages with relative file paths
               a: createRelativeLink(source, page),
             })}
           />

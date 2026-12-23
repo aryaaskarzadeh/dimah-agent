@@ -1,0 +1,116 @@
+---
+title: Quickstart
+description: Create one dimahAgent instance, mount handler, and point useChat at a named agent.
+icon: Rocket
+---
+
+Node.js 24 or newer. AI SDK 7. Any framework that can return the
+`Response` from `handler`.
+
+### Install [step]
+
+```npm
+npm i @dimah-agent/server ai @ai-sdk/openai
+```
+
+Add the usage plugin when the app charges:
+
+```npm
+npm i @dimah-agent/usage
+```
+
+Keep both `@dimah-agent/*` packages on the same version.
+
+### Create the instance [step]
+
+```ts title="lib/agents.ts"
+import { openai } from "@ai-sdk/openai";
+import { dimahAgent } from "@dimah-agent/server";
+import { auth } from "@/lib/auth";
+
+export const agents = dimahAgent({
+  async resolveSubject({ request }) {
+    const session = await auth.api.getSession({ headers: request.headers });
+    return session ? { id: session.user.id } : null;
+  },
+  agents: {
+    support: {
+      model: openai("gpt-4.1-mini"),
+      policy: () => ({ tools: [] }),
+    },
+  },
+});
+```
+
+`resolveSubject` is yours. Better Auth is an example, not a dependency.
+The library reads only `id`.
+
+Without `policy`, the allow-list is empty and the model sees no tools.
+Add [MCP](/docs/mcp) when the agent needs tools.
+
+### Mount the handler [step]
+
+```ts title="app/api/agent/[...path]/route.ts"
+import { agents } from "@/lib/agents";
+
+export const POST = agents.handler;
+export const GET = agents.handler;
+```
+
+Default mount: `/api/agent`. The turn route is `POST /api/agent/support`.
+Export `GET` when a plugin adds a GET endpoint.
+
+### Point useChat at the name [step]
+
+```tsx title="components/chat.tsx"
+"use client";
+
+import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport } from "ai";
+import { useState } from "react";
+
+export function Chat() {
+  const [input, setInput] = useState("");
+  const { messages, sendMessage, status } = useChat({
+    transport: new DefaultChatTransport({ api: "/api/agent/support" }),
+  });
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!input.trim()) return;
+        void sendMessage({ text: input });
+        setInput("");
+      }}
+    >
+      {messages.map((message) => (
+        <div key={message.id}>
+          {message.parts.map((part, index) =>
+            part.type === "text" ? <p key={index}>{part.text}</p> : null,
+          )}
+        </div>
+      ))}
+      <input
+        value={input}
+        onChange={(event) => setInput(event.target.value)}
+        disabled={status !== "ready"}
+      />
+    </form>
+  );
+}
+```
+
+The client sends messages. It does not send a model id or a provider key.
+
+## Check
+
+1. `POST /api/agent/support` with no session → `401` `SUBJECT_REQUIRED`.
+2. Signed-in send → UI message stream.
+3. `POST /api/agent/unknown` → `404` `AGENT_UNKNOWN`.
+
+## Next
+
+- [The turn](/docs/turn)
+- [Handler](/docs/handler)
+- [Usage](/docs/usage)

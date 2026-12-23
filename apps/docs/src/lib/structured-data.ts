@@ -8,7 +8,7 @@ import {
   packageVersion,
   siteDescription,
   siteKeywords,
-  siteSlogan,
+  siteTagline,
   xProfileUrl,
 } from "./shared";
 
@@ -221,7 +221,7 @@ export function siteJsonLd(origin: string) {
     "@graph": [
       {
         ...organization(origin),
-        slogan: siteSlogan,
+        slogan: siteTagline,
         sameAs,
       },
       {

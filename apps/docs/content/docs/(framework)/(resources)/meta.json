@@ -1,7 +1,0 @@
-{
-  "title": "Resources",
-  "description": "How to report an issue",
-  "icon": "LibraryBig",
-  "defaultOpen": false,
-  "pages": ["report-an-issue"]
-}

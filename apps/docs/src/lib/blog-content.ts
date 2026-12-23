@@ -6,7 +6,7 @@ import { appName, blogImageRoute, blogRoute, rssRoute } from "@/lib/shared";
 import { getSiteUrl } from "@/lib/site-url";
 
 export const blogDescription =
-  "Releases, guides, and the decisions behind dimah-agent, the door in front of the AI SDK turn.";
+  "Notes on named agents, credit holds, and the turn path.";
 
 /** `alternates.types` entry that points feed readers at the RSS feed. */
 export const blogFeed = {
@@ -88,7 +88,7 @@ export async function getBlogLLMText(page: BlogPage) {
 ${absolute}`;
 }
 
-export const blogTagsDescription = "Notes on named-agent turns, by topic.";
+export const blogTagsDescription = "Notes by topic.";
 
 /** Description of a tag page, like "2 posts tagged Guide." */
 export function tagDescription(name: string, count: number) {

@@ -1,0 +1,60 @@
+---
+title: Handler
+description: POST /api/agent/:agent starts a chat turn and returns the UI message stream, or JSON error before any stream byte.
+---
+
+`agents.handler(request)` serves the turn route and every plugin route.
+`agents.routes` lists them.
+
+Default turn route: `POST {basePath}/:agent`. `basePath` defaults to
+`/api/agent`.
+
+```ts
+export const POST = agents.handler;
+export const GET = agents.handler;
+```
+
+## Body
+
+`Content-Type` must be `application/json`. Size cap: `maxRequestBodySize`
+(default 1 MiB). Messages are checked with `validateUIMessages`.
+
+```json
+{
+  "trigger": "submit-message",
+  "messages": [
+    {
+      "id": "msg_1",
+      "role": "user",
+      "parts": [{ "type": "text", "text": "Hello" }]
+    }
+  ]
+}
+```
+
+The user message id is the `id` of the last `user` message. `body.id` is
+the chat id. A body with no user message id is `MESSAGE_ID_REQUIRED`.
+
+`trigger` may be `submit-message` or `regenerate-message`.
+`resume-stream` is `STREAM_NOT_RESUMABLE`.
+
+## Options
+
+| Option               | Default        |                                     |
+| -------------------- | -------------- | ----------------------------------- |
+| `basePath`           | `"/api/agent"` | Must start with `/` and name a path |
+| `maxRequestBodySize` | `1048576`      | Bytes                               |
+
+## Errors before the stream
+
+| Check                             | Code                     | HTTP |
+| --------------------------------- | ------------------------ | ---- |
+| No subject                        | `SUBJECT_REQUIRED`       | 401  |
+| Unknown agent                     | `AGENT_UNKNOWN`          | 404  |
+| Unknown path                      | `ROUTE_NOT_FOUND`        | 404  |
+| No user message id                | `MESSAGE_ID_REQUIRED`    | 400  |
+| Body is not JSON or messages fail | `INVALID_BODY`           | 400  |
+| Body over the cap                 | `REQUEST_TOO_LARGE`      | 413  |
+| Body is not JSON content type     | `UNSUPPORTED_MEDIA_TYPE` | 415  |
+
+Full catalog: [Errors](/docs/errors).

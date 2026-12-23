@@ -1,0 +1,33 @@
+---
+title: MCP
+description: connect opens MCP for the subject and returns tools plus close. The library never sees a raw token.
+---
+
+```ts
+import { createMCPClient } from "@ai-sdk/mcp";
+
+async connect({ subject }) {
+  const mcp = await createMCPClient({
+    transport: {
+      type: "http",
+      url: process.env.MCP_URL!,
+      headers: { Authorization: `Bearer ${mcpToken(subject.id)}` },
+    },
+  });
+  return {
+    tools: await mcp.tools(),
+    close: () => mcp.close(),
+  };
+}
+```
+
+`mcpToken` is yours. The library does not mint or store it.
+
+`connect` runs after plugins admit the turn. `close` runs when the turn
+ends. A close error does not hide the turn result.
+
+A `connect` failure releases a usage hold that is still `pending`.
+
+Without `connect`, the agent has no tools.
+
+Then [policy](/docs/tools) drops every name the plan does not allow.

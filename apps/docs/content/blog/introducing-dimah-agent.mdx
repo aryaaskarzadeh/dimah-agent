@@ -6,16 +6,14 @@ tags: [Announcement]
 authors: [dimah]
 ---
 
-The AI SDK already runs the turn. What apps keep rewriting is the door
-in front of it: a session check, a named agent, a tool filter, and a
-credit hold that two overlapping requests cannot both pass.
+The AI SDK already runs the turn. Apps still rewrite the door in front of
+it: session, agent name, tool filter, credit hold.
 
-dimah-agent is that door. One `dimahAgent()` instance, a `handler` you
-mount, `api.generate` for a job, and `usage()` when the app charges.
+dimah-agent is that door. One instance, `handler`, `api.generate`, and
+`usage()` when the app charges.
 
 ```npm
 npm i @dimah-agent/server ai
 ```
 
-The browser stays on `useChat`. Provider keys stay on the server. Read
-the [Introduction](/docs) and the [Quickstart](/docs/quickstart).
+Start with the [Quickstart](/docs/quickstart).

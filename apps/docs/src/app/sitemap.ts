@@ -82,7 +82,8 @@ function latest(...dates: (Date | undefined)[]): Date | undefined {
 
 function docsPriority(url: string): number {
   if (url === "/docs" || url === "/docs/quickstart") return 0.9;
-  if (url === "/docs/comparison" || url.startsWith("/docs/guides/")) return 0.8;
+  if (url === "/docs/turn" || url === "/docs/handler" || url === "/docs/usage")
+    return 0.8;
 
   const depth = url.split("/").filter(Boolean).length;
   if (depth === 2) return 0.7;

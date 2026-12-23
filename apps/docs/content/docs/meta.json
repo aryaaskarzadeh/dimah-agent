@@ -1,4 +1,17 @@
 {
-  "title": "dimah-agent",
-  "pages": ["(framework)", "server", "usage"]
+  "pages": [
+    "index",
+    "quickstart",
+    "turn",
+    "---Server---",
+    "handler",
+    "generate",
+    "agents",
+    "tools",
+    "mcp",
+    "plugins",
+    "errors",
+    "---Usage---",
+    "usage"
+  ]
 }
