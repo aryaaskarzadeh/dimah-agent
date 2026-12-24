@@ -4,12 +4,13 @@ description: dimah-agent is the server backend for named agents. The browser sen
 icon: House
 ---
 
-The AI SDK runs `streamText`, the tool loop, and `useChat`. dimah-agent
-is the door in front of that turn.
+Keep using the AI SDK for the chat UI and the model call: `useChat`,
+`streamText`, and the tool loop. dimah-agent is the server those requests
+hit.
 
-The browser sends an agent name. The instance looks up the model, resolves
-the subject, filters tools, and starts the model only after plugins allow
-the turn.
+The browser posts to `/api/agent/support`. The server looks up that agent,
+checks the user, filters tools, and starts the model only when the turn is
+allowed.
 
 ```ts
 export const agents = dimahAgent({

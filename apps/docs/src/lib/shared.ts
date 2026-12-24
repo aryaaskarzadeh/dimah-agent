@@ -18,7 +18,7 @@ export const rssRoute = "/rss.xml";
 export const siteTagline = "The server backend for named agents";
 export const siteTitle = `${appName} — ${siteTagline}`;
 export const siteDescription =
-  "The browser sends an agent name. The server owns the model, the tools, and whether the turn starts.";
+  "The server your AI SDK chat talks to. The browser sends an agent name. The server owns the model, the tools, and whether the turn starts.";
 
 export const siteKeywords = [
   "dimah-agent",

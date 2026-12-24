@@ -16,7 +16,7 @@ export function InstallCommand({ command }: { command: string }) {
     <button
       type="button"
       onClick={copy}
-      className="inline-flex h-11 items-center gap-3 rounded-full border border-fd-border bg-fd-background px-4 font-mono text-sm text-fd-foreground shadow-xs transition-colors hover:bg-fd-muted"
+      className="inline-flex h-12 items-center gap-3 rounded-full border border-fd-border bg-fd-background px-5 font-mono text-sm text-fd-foreground transition-colors hover:bg-fd-muted"
     >
       <span className="text-fd-muted-foreground">$</span>
       <span>{command}</span>

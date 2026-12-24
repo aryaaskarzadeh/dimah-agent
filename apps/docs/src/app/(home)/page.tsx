@@ -2,8 +2,9 @@ import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CachedCode } from "@/components/home/cached-code";
+import { CodeTabs } from "@/components/home/code-tabs";
 import { InstallCommand } from "@/components/home/install-command";
-import { TurnContract } from "@/components/home/turn-contract";
+import { RequestPreview } from "@/components/home/request-preview";
 import { Logo } from "@/components/logo";
 import { siteAuthor } from "@/lib/author";
 import { enterDelay, enterHeadline } from "@/lib/motion";
@@ -11,8 +12,6 @@ import {
   appName,
   githubRepoUrl,
   npmPackageUrls,
-  siteDescription,
-  siteTagline,
   xProfileUrl,
 } from "@/lib/shared";
 import { cn } from "cn";
@@ -20,53 +19,89 @@ import { cn } from "cn";
 const githubUrl = githubRepoUrl();
 const install = "npm i @dimah-agent/server ai";
 
-const instance = `export const agents = dimahAgent({
+const chatCode = `"use client";
+
+import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport } from "ai";
+
+export function Chat() {
+  const { messages, sendMessage } = useChat({
+    transport: new DefaultChatTransport({
+      api: "/api/agent/support",
+    }),
+  });
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void sendMessage({ text: "Hello" });
+      }}
+    >
+      {messages.length} messages
+    </form>
+  );
+}`;
+
+const agentsCode = `import { openai } from "@ai-sdk/openai";
+import { dimahAgent } from "@dimah-agent/server";
+
+export const agents = dimahAgent({
   resolveSubject,
   agents: {
-    support: { model, policy, connect },
+    support: {
+      model: openai("gpt-4.1-mini"),
+      policy,
+      connect,
+    },
   },
-  plugins: [usage({ client, quote, toCredits, canReadBudget })],
 });`;
+
+const routeCode = `import { agents } from "@/lib/agents";
+
+export const POST = agents.handler;
+export const GET = agents.handler;`;
+
+const libraries = [
+  {
+    name: "AI SDK",
+    pkg: "ai",
+    body: "Runs the chat UI, the model call, streaming, and the tool loop. Keep using useChat and streamText.",
+    href: "https://ai-sdk.dev",
+    external: true,
+  },
+  {
+    name: "Server",
+    pkg: "@dimah-agent/server",
+    body: "The server those chat requests hit. Named agents, the HTTP handler, and the tool allow-list.",
+    href: "/docs",
+    external: false,
+  },
+  {
+    name: "Usage",
+    pkg: "@dimah-agent/usage",
+    body: "Optional. Holds credits before the model runs, then settles from provider usage.",
+    href: "/docs/usage",
+    external: false,
+  },
+] as const;
 
 const features = [
   {
     title: "Named agents",
-    body: "The browser sends a name. The instance looks up the model, the policy, and connect.",
+    body: "Define support, billing, or any other name. The browser calls that name. The model stays on the server.",
   },
   {
-    title: "Allow-list on every step",
-    body: "Tools outside policy are removed before the model sees them, including a later prepareStep.",
+    title: "Tools stay filtered",
+    body: "policy returns the tools this user may use. Anything else is removed before the model sees it.",
   },
   {
-    title: "Credit hold",
-    body: "usage() reserves every budget in one transaction, then settles against provider usage.",
+    title: "Credits reserved first",
+    body: "With usage(), two overlapping requests cannot both spend the same balance.",
   },
   {
-    title: "One turn path",
-    body: "handler and api.generate share the same subject check, plugins, and model start.",
-  },
-] as const;
-
-const owns = [
-  {
-    title: "The app",
-    items: [
-      "Session and orgs",
-      "Plan limits and model prices",
-      "Provider keys",
-      "The database",
-      "The MCP client and its credential",
-    ],
-  },
-  {
-    title: "dimah-agent",
-    items: [
-      "Named agents on one instance",
-      "Subject check before the model",
-      "Tool allow-list on every step",
-      "handler and api.generate on one path",
-      "Credit hold and settlement, with usage()",
-    ],
+    title: "One server path",
+    body: "The chat route and a background job start a turn the same way.",
   },
 ] as const;
 
@@ -77,86 +112,117 @@ export const metadata: Metadata = {
 export default function HomePage() {
   return (
     <div className="flex flex-1 flex-col">
-      <section className="border-b border-fd-border">
-        <div className="mx-auto flex w-full max-w-3xl flex-col items-center px-6 pt-24 pb-16 text-center sm:pt-32 sm:pb-20">
-          <p
-            className={cn(
-              enterHeadline,
-              "rounded-full border border-fd-border bg-fd-muted/60 px-3 py-1 font-mono text-xs text-fd-muted-foreground",
-            )}
-          >
-            @dimah-agent/server
-          </p>
+      <section>
+        <div className="mx-auto flex w-full max-w-3xl flex-col items-center px-6 pt-24 pb-12 text-center sm:pt-28 sm:pb-16">
           <h1
             className={cn(
               enterHeadline,
-              "mt-6 text-4xl font-semibold tracking-[-0.04em] text-balance sm:text-6xl",
+              "text-4xl font-semibold tracking-[-0.045em] text-balance sm:text-6xl sm:leading-[1.05]",
             )}
-            style={enterDelay(60)}
           >
-            {siteTagline}
+            The server your AI SDK chat talks to
           </h1>
           <p
             className={cn(
               enterHeadline,
-              "mt-5 max-w-xl text-base leading-7 text-pretty text-fd-muted-foreground sm:text-lg",
+              "mt-5 max-w-2xl text-base leading-7 text-pretty text-fd-muted-foreground sm:text-lg sm:leading-8",
             )}
-            style={enterDelay(120)}
+            style={enterDelay(80)}
           >
-            {siteDescription} The AI SDK runs the model call. This library is
-            the door in front of that turn.
+            Keep using <span className="text-fd-foreground">useChat</span> and{" "}
+            <span className="text-fd-foreground">streamText</span>. dimah-agent
+            is the backend those requests hit: the browser sends an agent name,
+            and your server chooses the model, the tools, and whether the turn
+            starts.
           </p>
-          <div
-            className={cn(
-              enterHeadline,
-              "mt-8 flex flex-wrap items-center justify-center gap-3",
-            )}
-            style={enterDelay(180)}
-          >
-            <Link
-              href="/docs/quickstart"
-              className="inline-flex h-10 items-center gap-2 rounded-full bg-fd-primary px-5 text-sm font-medium text-fd-primary-foreground"
-            >
-              Quickstart
-              <ArrowRight aria-hidden className="size-4" />
-            </Link>
-            <a
-              href={githubUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex h-10 items-center rounded-full border border-fd-border px-5 text-sm font-medium"
-            >
-              GitHub
-            </a>
-          </div>
-          <div className={cn(enterHeadline, "mt-6")} style={enterDelay(240)}>
+          <div className={cn(enterHeadline, "mt-8")} style={enterDelay(160)}>
             <InstallCommand command={install} />
           </div>
         </div>
       </section>
 
-      <section className="border-b border-fd-border">
-        <div className="mx-auto grid w-full max-w-6xl gap-8 px-6 py-16 lg:grid-cols-2 lg:items-start">
-          <div className="overflow-hidden rounded-xl border border-fd-border bg-fd-card">
-            <div className="border-b border-fd-border px-4 py-3">
-              <p className="font-mono text-xs text-fd-muted-foreground">
-                lib/agents.ts
-              </p>
-            </div>
-            <CachedCode code={instance} lang="ts" />
-          </div>
-          <TurnContract />
+      <section>
+        <div className="mx-auto grid w-full max-w-6xl items-start gap-4 px-6 pb-20 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+          <CodeTabs
+            items={[
+              {
+                id: "chat",
+                label: "chat.tsx",
+                code: <CachedCode code={chatCode} lang="tsx" />,
+              },
+              {
+                id: "agents",
+                label: "agents.ts",
+                code: <CachedCode code={agentsCode} lang="ts" />,
+              },
+              {
+                id: "route",
+                label: "route.ts",
+                code: <CachedCode code={routeCode} lang="ts" />,
+              },
+            ]}
+          />
+          <RequestPreview />
         </div>
       </section>
 
-      <section className="border-b border-fd-border">
-        <div className="mx-auto w-full max-w-6xl px-6 py-16">
-          <h2 className="text-2xl font-semibold tracking-tight">
-            What the instance owns
+      <section className="border-t border-fd-border">
+        <div className="mx-auto w-full max-w-6xl px-6 py-20">
+          <h2 className="text-3xl font-semibold tracking-tight">
+            Three libraries, one request
           </h2>
-          <div className="mt-8 grid gap-px overflow-hidden rounded-xl border border-fd-border bg-fd-border sm:grid-cols-2">
+          <p className="mt-3 max-w-2xl text-fd-muted-foreground">
+            The AI SDK is the primitive. dimah-agent is the app backend around
+            it. usage() is only needed when the app charges.
+          </p>
+          <div className="mt-10 grid gap-4 md:grid-cols-3">
+            {libraries.map((library) => {
+              const className =
+                "flex h-full flex-col rounded-2xl border border-fd-border p-6 transition-colors hover:bg-fd-muted/40";
+              const content = (
+                <>
+                  <p className="font-mono text-xs text-fd-muted-foreground">
+                    {library.pkg}
+                  </p>
+                  <h3 className="mt-3 text-lg font-semibold">{library.name}</h3>
+                  <p className="mt-2 text-sm leading-6 text-fd-muted-foreground">
+                    {library.body}
+                  </p>
+                </>
+              );
+
+              return library.external ? (
+                <a
+                  key={library.pkg}
+                  href={library.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={className}
+                >
+                  {content}
+                </a>
+              ) : (
+                <Link
+                  key={library.pkg}
+                  href={library.href}
+                  className={className}
+                >
+                  {content}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      <section className="border-t border-fd-border">
+        <div className="mx-auto w-full max-w-6xl px-6 py-20">
+          <h2 className="text-3xl font-semibold tracking-tight">
+            What you get
+          </h2>
+          <div className="mt-10 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
             {features.map((feature) => (
-              <article key={feature.title} className="bg-fd-background p-6">
+              <article key={feature.title}>
                 <h3 className="font-medium">{feature.title}</h3>
                 <p className="mt-2 text-sm leading-6 text-fd-muted-foreground">
                   {feature.body}
@@ -167,44 +233,32 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="border-b border-fd-border">
-        <div className="mx-auto grid w-full max-w-6xl gap-10 px-6 py-16 md:grid-cols-2">
-          {owns.map((column) => (
-            <div key={column.title}>
-              <h2 className="text-lg font-semibold">{column.title}</h2>
-              <ul className="mt-4 space-y-2.5 text-sm leading-6 text-fd-muted-foreground">
-                {column.items.map((item) => (
-                  <li key={item} className="flex gap-2">
-                    <span
-                      aria-hidden
-                      className="mt-2 size-1 shrink-0 rounded-full bg-fd-foreground"
-                    />
-                    {item}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section>
-        <div className="mx-auto flex w-full max-w-6xl flex-col items-start gap-4 px-6 py-16 sm:flex-row sm:items-center sm:justify-between">
+      <section className="border-t border-fd-border">
+        <div className="mx-auto flex w-full max-w-6xl flex-col items-start gap-6 px-6 py-20 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-2xl font-semibold tracking-tight">
-              Read the turn path
+            <h2 className="text-3xl font-semibold tracking-tight">
+              Mount an agent in a few minutes
             </h2>
-            <p className="mt-2 text-sm text-fd-muted-foreground">
-              Subject, admit, connect, policy, then the model.
+            <p className="mt-3 max-w-xl text-fd-muted-foreground">
+              Create the instance, export the handler, and point useChat at
+              /api/agent/support.
             </p>
           </div>
-          <Link
-            href="/docs/turn"
-            className="inline-flex h-10 items-center gap-2 rounded-full bg-fd-primary px-5 text-sm font-medium text-fd-primary-foreground"
-          >
-            The turn
-            <ArrowRight aria-hidden className="size-4" />
-          </Link>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              href="/docs/quickstart"
+              className="inline-flex h-10 items-center gap-2 rounded-full bg-fd-primary px-5 text-sm font-medium text-fd-primary-foreground"
+            >
+              Quickstart
+              <ArrowRight aria-hidden className="size-4" />
+            </Link>
+            <Link
+              href="/docs"
+              className="inline-flex h-10 items-center rounded-full border border-fd-border px-5 text-sm font-medium"
+            >
+              Documentation
+            </Link>
+          </div>
         </div>
       </section>
 
