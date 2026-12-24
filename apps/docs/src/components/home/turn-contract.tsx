@@ -29,13 +29,15 @@ export function TurnContract() {
         <p className="font-mono text-xs text-fd-muted-foreground">
           handler contract
         </p>
-        <p className="font-mono text-xs text-fd-primary">/api/agent/:agent</p>
+        <p className="font-mono text-xs text-fd-muted-foreground">
+          /api/agent/:agent
+        </p>
       </div>
       <ul className="divide-y divide-fd-border">
         {rows.map((row) => (
           <li
             key={row.call}
-            className="grid gap-1 px-4 py-3 sm:grid-cols-[1fr_auto] sm:items-baseline"
+            className="grid gap-1 px-4 py-3.5 sm:grid-cols-[1fr_auto] sm:items-baseline"
           >
             <div>
               <p className="font-mono text-sm">{row.call}</p>
@@ -43,7 +45,7 @@ export function TurnContract() {
                 {row.note}
               </p>
             </div>
-            <p className="font-mono text-xs text-fd-primary sm:text-end">
+            <p className="font-mono text-xs text-fd-foreground sm:text-end">
               {row.result}
             </p>
           </li>

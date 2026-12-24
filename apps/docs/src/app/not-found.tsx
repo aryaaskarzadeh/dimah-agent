@@ -44,7 +44,12 @@ export default function NotFound() {
     <HomeLayout {...baseOptions()}>
       {/* `HomeLayout` renders the `<main>`. */}
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center justify-center px-6 py-20 text-center sm:py-28">
-        <p className={cn(enterHeadline, "text-sm font-medium text-fd-primary")}>
+        <p
+          className={cn(
+            enterHeadline,
+            "text-sm font-medium text-fd-muted-foreground",
+          )}
+        >
           404
         </p>
         <h1

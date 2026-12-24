@@ -3,6 +3,6 @@
  * meta and the web manifest.
  */
 export const themeColors = {
-  light: "#f4fafb",
-  dark: "#0d161c",
+  light: "#ffffff",
+  dark: "#0a0a0a",
 } as const;

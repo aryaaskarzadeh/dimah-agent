@@ -3,14 +3,13 @@
  * these with the theme.
  */
 export const ogColors = {
-  paper: "#f4fafb",
-  paperMuted: "#e7f1f3",
-  ink: "#122027",
-  inkSoft: "#3d525c",
-  inkMuted: "#5d737c",
-  line: "#d3e2e6",
-  lineStrong: "#b7ccd2",
-  grid: "#e4eef0",
-  success: "#0f9d8a",
-  accent: "#1a7a86",
+  paper: "#ffffff",
+  paperMuted: "#f5f5f5",
+  ink: "#0a0a0a",
+  inkSoft: "#525252",
+  inkMuted: "#737373",
+  line: "#e5e5e5",
+  lineStrong: "#d4d4d4",
+  grid: "#f0f0f0",
+  success: "#171717",
 } as const;
