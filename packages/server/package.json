@@ -52,7 +52,7 @@
     "@workspace/tsdown-config": "workspace:*",
     "@workspace/typescript-config": "workspace:*",
     "@workspace/vitest-config": "workspace:*",
-    "ai": "7.1.16",
+    "ai": "7.1.21",
     "eslint": "catalog:",
     "tsc-alias": "catalog:",
     "tsdown": "catalog:",

@@ -355,6 +355,11 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  .code-sample .shiki .line {
+    text-indent: -0.75rem;
+    padding-left: 1.5rem;
+    padding-right: 0.75rem;
+  }
   .code-sample .shiki .fd-scroll-container {
     padding-top: 2.4rem;
     font-size: 0.75rem;

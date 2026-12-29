@@ -53,6 +53,7 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
       />
       <DocsPage
         toc={toc}
+        tableOfContent={{ single: true }}
         full={page.data.full}
         breadcrumb={{ enabled: false }}
         footer={{ className: "docs-pager" }}

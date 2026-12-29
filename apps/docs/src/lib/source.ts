@@ -87,9 +87,13 @@ export async function getLLMText(page: InferPageType<typeof source>) {
     origin,
   );
 
-  return `# ${page.data.title} (${origin}${page.url})
-
-${page.data.description ?? ""}\n\n${absolute}`;
+  return [
+    `# ${page.data.title} (${origin}${page.url})`,
+    page.data.description,
+    absolute,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 export function orderPagesForLlms<T extends { url: string }>(pages: T[]): T[] {

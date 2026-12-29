@@ -1,6 +1,16 @@
 # @dimah-agent/usage
 
-The usage plugin for `@dimah-agent/server`. It reserves every budget for a turn before the model is called, then settles from provider usage.
+Reserve credits before a named agent starts a turn. When the AI SDK reports
+token usage, the plugin replaces the reservation with the actual charge.
+
+```bash
+npm i @dimah-agent/server @dimah-agent/usage ai@^7.1.15
+```
+
+Keep both `@dimah-agent` packages on the same version. [Create the tables](https://agent.dimah.dev/docs/usage/schema)
+in PostgreSQL or SQLite using Drizzle, Prisma, or Kysely.
+
+## Set a monthly limit
 
 ```ts
 import { dimahAgent } from "@dimah-agent/server";
@@ -11,24 +21,37 @@ const client = AgentUsage.client(
   drizzleAdapter({ db, provider: "postgresql" }),
 );
 
+function monthBudget(userId: string) {
+  const month = new Date().toISOString().slice(0, 7);
+  return `month:${month}:${userId}`;
+}
+
 export const agents = dimahAgent({
   resolveSubject,
-  agents: { support: { model, policy } },
+  agents: { support: { model } },
   plugins: [
     usage({
       client,
       quote: ({ subject }) => ({
         hold: 200,
-        budgets: [{ id: `month:${subject.id}`, limit: 1000 }],
+        budgets: [{ id: monthBudget(subject.id), limit: 10000 }],
       }),
       toCredits: ({ usage }) =>
-        (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0) * 4,
-      canReadBudget: ({ subject, id }) => id === `month:${subject.id}`,
+        (usage.inputTokens ?? 0) + 4 * (usage.outputTokens ?? 0),
+      canReadBudget: ({ subject, id }) => id === monthBudget(subject.id),
     }),
   ],
 });
 ```
 
-`GET /api/agent/usage/budget?id=` returns the budget when `canReadBudget` allows it. `agents.usage.budget({ id })` stays the in-process call and does not use that check.
+Pass your Drizzle instance, session lookup, and model. This example starts a
+new budget each UTC month. If any budget cannot cover the full hold, the
+server rejects the turn before calling the provider.
 
-The app does not install `fumadb`. Generate the schema with `runCli` from `@dimah-agent/usage/cli`, or call `migrate(client)` with the Kysely adapter. Postgres and SQLite both hold the reservation. The first production database is Postgres.
+## Read balances and clean up holds
+
+`agents.usage.budget({ id })` reads a balance in server code. The optional
+`GET /api/agent/usage/budget?id=…` route checks `canReadBudget`.
+
+Schedule `agents.usage.releaseExpired()` to refund expired pending holds and
+keep the full amount for expired liable holds. See [holds and retries](https://agent.dimah.dev/docs/usage/holds).

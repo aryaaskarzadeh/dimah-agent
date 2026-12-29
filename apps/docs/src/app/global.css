@@ -206,17 +206,18 @@ html:not(.dark) [data-theme-toggle] svg:last-child {
 }
 
 #nd-notebook-layout {
+  transition: none;
   --fd-layout-width: 87rem;
   --fd-header-height: 4.25rem;
 }
 #nd-subnav {
-  border-bottom: 1px solid var(--border);
+  min-width: 0;
 }
 #nd-subnav::after {
   content: "";
   position: absolute;
   height: 1px;
-  inset: auto -50vw -1px;
+  inset: auto -50vw 0;
   background: var(--border);
 }
 #nd-subnav [data-header-body] {
@@ -310,6 +311,9 @@ html:not(.dark) [data-theme-toggle] svg:last-child {
 }
 .prose table :is(th, td) {
   padding: 0.8rem 0.9rem;
+}
+.prose table td code {
+  overflow-wrap: normal;
 }
 .prose table th {
   font-weight: 550;

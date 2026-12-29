@@ -82,9 +82,13 @@ export async function getBlogLLMText(page: BlogPage) {
   const origin = getSiteUrl().origin;
   const absolute = absolutizeMarkdownUrls(processed, origin);
 
-  return `# ${page.data.title} (${origin}${page.url})
-
-${page.data.description ?? ""}\n\n${absolute}`;
+  return [
+    `# ${page.data.title} (${origin}${page.url})`,
+    page.data.description,
+    absolute,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 export const blogTagsDescription = "Notes by topic.";

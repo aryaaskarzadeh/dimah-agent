@@ -183,21 +183,21 @@ export function ServerArt() {
         <path d="M104 117.6h8m-4 -4v8M392 39.2h8m-4 -4v8M500 235.2h8m-4 -4v8M104 352.8h8m-4 -4v8M356 392h8m-4 -4v8" />
       </g>
       <g stroke="#adaca8" strokeWidth="1.25" strokeLinejoin="round">
-        <path d="M72 235.2 144 274.4 216 235.2M360 235.2 468 176.4V117.6M360 274.4 468 333.2" />
+        <path d="M72 235.2 144 274.4 216 235.2M360 235.2 504 156.8V98M360 274.4 504 352.8" />
         <path
           d="M198 304 144 333.2 108 313.6 72 333.2M396 254.8 450 225.4 504 254.8 540 235.2M180 196 108 156.8V117.6"
           strokeDasharray="3 4"
         />
         <path
-          d="M144 274.4 216 235.2M414 205.8 468 176.4V135M420 307 468 333.2"
+          d="M144 274.4 216 235.2M414 205.8 504 156.8V108M450 323.4 504 352.8"
           stroke="#ff6426"
           strokeWidth="1.6"
         />
       </g>
       <g fill="#ff591e" stroke="var(--background)" strokeWidth="2">
         <circle cx="144" cy="274.4" r="4.5" />
-        <circle cx="468" cy="176.4" r="4.5" />
-        <circle cx="420" cy="307" r="4.5" />
+        <circle cx="504" cy="156.8" r="4.5" />
+        <circle cx="450" cy="323.4" r="4.5" />
         <circle cx="108" cy="156.8" r="3.6" />
         <circle cx="504" cy="254.8" r="3.6" />
         <circle cx="144" cy="333.2" r="3.6" />
@@ -205,10 +205,10 @@ export function ServerArt() {
       <Terminal x={72} y={225}>
         <path d="M5 4h14q2 0 2 2v10q0 2 -2 2H9l-6 4V6q0 -2 2 -2zM8 9h8M8 13h5" />
       </Terminal>
-      <Terminal x={468} y={108}>
+      <Terminal x={504} y={88}>
         <path d="M21 5a6 6 0 0 1 -7.5 7.5L6 20a2 2 0 0 1 -3 -3l7.5 -7.5A6 6 0 0 1 18 2l-4 4 3 3z" />
       </Terminal>
-      <Terminal x={468} y={323}>
+      <Terminal x={504} y={343}>
         <ellipse cx="12" cy="5" rx="9" ry="3.5" />
         <path d="M3 5v14a9 3.5 0 0 0 18 0V5M3 12a9 3.5 0 0 0 18 0" />
       </Terminal>

@@ -1,28 +1,51 @@
 # dimah-agent
 
-The server backend for named agents in an app.
+The server backend for named agents. A chat sends messages to `/api/agent/support`.
+Your server chooses the model, filters tools for the caller, and decides whether
+the turn starts. The AI SDK handles generation and streaming.
 
-The app keeps its users, its plans, its provider, and its database. The AI SDK runs the turn. dimah-agent is the door in front of it: the browser sends an agent name, and the server decides the model, the tools, and whether the turn can start. Credit holds live in the usage plugin.
+[Quickstart](https://agent.dimah.dev/docs/quickstart) · [Documentation](https://agent.dimah.dev/docs) · [Next.js example](examples/with-nextjs)
 
-The packages live under `packages/`. Read [docs/agents/architecture.md](docs/agents/architecture.md) before changing them.
+```bash
+npm i @dimah-agent/server ai
+```
 
-## Workspace
+```ts
+import { dimahAgent } from "@dimah-agent/server";
 
-pnpm and Turbo. Node 24 or newer.
+export const agents = dimahAgent({
+  resolveSubject,
+  agents: {
+    support: {
+      model,
+      connect,
+      policy: () => ({ tools: ["search_code"] }),
+    },
+  },
+});
+```
+
+Supply your session lookup, AI SDK model, and tool connection. Only
+`search_code` can reach the model, even if `connect` returns other tools.
+
+| Package                                  | Use it to                                                                    |
+| ---------------------------------------- | ---------------------------------------------------------------------------- |
+| [`@dimah-agent/server`](packages/server) | Stream chat with `agents.handler` or run a job with `agents.api.generate`.   |
+| [`@dimah-agent/usage`](packages/usage)   | Reserve credits in PostgreSQL or SQLite and settle charges from token usage. |
+
+## Development
+
+Use Node.js 24+ and pnpm 12+. The [example](examples/with-nextjs) includes a
+local model for testing without a provider key.
 
 ```bash
 pnpm install
-pnpm lint
+pnpm build
 pnpm check-types
+pnpm lint
 pnpm test
 ```
 
-| Path           | What lands there                                     |
-| -------------- | ---------------------------------------------------- |
-| `packages/`    | `@dimah-agent/server` and `@dimah-agent/usage`       |
-| `examples/`    | The Next.js demo of a named-agent turn               |
-| `apps/`        | The docs site: landing, docs, blog, and LLM routes   |
-| `tooling/`     | Shared TypeScript, ESLint, Vitest, and tsdown config |
-| `docs/agents/` | Decisions and release checklists                     |
+See the [architecture](docs/agents/architecture.md) before extending the packages.
 
-MIT License.
+[MIT license](LICENSE)

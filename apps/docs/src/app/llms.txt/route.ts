@@ -36,5 +36,5 @@ async function llmsIndex() {
     origin,
   );
 
-  return `${llmDecisionSheet()}\n## Docs\n\n${catalog}\n\n${llmBlogSection(origin)}\n${llmFileLists(origin)}`;
+  return `${llmDecisionSheet()}\n## Docs\n\n${catalog.trim()}\n\n${llmBlogSection(origin)}\n${llmFileLists(origin)}`;
 }

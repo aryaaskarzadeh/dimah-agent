@@ -17,10 +17,10 @@ catalog:
   typescript: 7.1.2
   eslint: ^10.17.0
   "@eslint/js": ^10.0.1
-  "@eslint-react/eslint-plugin": ^5.30.9
-  "@stylistic/eslint-plugin": ^6.1.0
+  "@eslint-react/eslint-plugin": ^5.30.10
+  "@stylistic/eslint-plugin": ^6.1.1
   "@next/eslint-plugin-next": ^16.5.3
-  "@vitest/eslint-plugin": ^1.6.28
+  "@vitest/eslint-plugin": ^1.6.29
   eslint-config-prettier: ^10.2.0
   eslint-plugin-import-x: ^4.20.4
   eslint-plugin-jsx-a11y-x: ^0.2.1
@@ -28,50 +28,31 @@ catalog:
   eslint-plugin-regexp: ^3.3.3
   eslint-plugin-turbo: ^2.11.17
   eslint-plugin-unicorn: ^81.0.2
-  globals: ^17.15.0
-  typescript-eslint: ^8.76.0
+  globals: ^17.15.1
+  typescript-eslint: ^8.77.0
   prettier: ^3.10.3
   prettier-plugin-packagejson: ^3.1.0
   sherif: ^1.13.0
-  tegami: ^1.6.0
+  tegami: ^1.7.0
   turbo: ^2.11.17
   tsc-alias: ^1.9.12
-  tsdown: ^0.23.11
+  tsdown: ^0.23.13
   vitest: ^5.1.2
   "@types/node": ^26.6.12
 
 minimumReleaseAge: 1440
-# Exact versions only, so later releases still wait out the age. Drop an
-# entry once that version is a day old.
-minimumReleaseAgeExclude:
-  # Released 2026-12-17. The catalog pins this compiler.
-  - typescript@7.1.2
-  - "@typescript/typescript-aix-ppc64@7.1.2"
-  - "@typescript/typescript-android-arm64@7.1.2"
-  - "@typescript/typescript-darwin-arm64@7.1.2"
-  - "@typescript/typescript-darwin-x64@7.1.2"
-  - "@typescript/typescript-freebsd-arm64@7.1.2"
-  - "@typescript/typescript-freebsd-x64@7.1.2"
-  - "@typescript/typescript-linux-arm@7.1.2"
-  - "@typescript/typescript-linux-arm64@7.1.2"
-  - "@typescript/typescript-linux-loong64@7.1.2"
-  - "@typescript/typescript-linux-mips64el@7.1.2"
-  - "@typescript/typescript-linux-ppc64@7.1.2"
-  - "@typescript/typescript-linux-riscv64@7.1.2"
-  - "@typescript/typescript-linux-s390x@7.1.2"
-  - "@typescript/typescript-linux-x64@7.1.2"
-  - "@typescript/typescript-netbsd-arm64@7.1.2"
-  - "@typescript/typescript-netbsd-x64@7.1.2"
-  - "@typescript/typescript-openbsd-arm64@7.1.2"
-  - "@typescript/typescript-openbsd-x64@7.1.2"
-  - "@typescript/typescript-sunos-x64@7.1.2"
-  - "@typescript/typescript-win32-arm64@7.1.2"
-  - "@typescript/typescript-win32-x64@7.1.2"
-  # Released 2026-12-18. The docs app pins this Fumadocs release.
-  # Drop once those versions are a day old.
-  - fumadocs-core@17.0.2
-  - fumadocs-mdx@16.1.5
-  - fumadocs-ui@17.0.2
+
+# Prisma 8 is a new CLI. FumaDB and @prisma/client stay on 7 until FumaDB
+# supports 8. Name the package to update a Prisma 7 patch.
+update:
+  ignoreDeps:
+    - prisma
+
+# The Prisma 7 SQLite adapter still asks for better-sqlite3 12, which
+# depends on unmaintained prebuild-install. 13 is already the workspace
+# driver and dropped that package.
+overrides:
+  "@prisma/adapter-better-sqlite3>better-sqlite3": 13.2.0
 
 allowBuilds:
   "@prisma/engines": true
@@ -85,7 +66,11 @@ engineStrict: true
 linkWorkspacePackages: true
 preferWorkspacePackages: true
 saveWorkspaceProtocol: true
-# tsdown publishes an agent skill. The bundler runs without it.
+# These packages publish agent skills. The workspace runs without them.
 permissions:
+  ai:
+    skills: false
+  drizzle-kit:
+    skills: false
   tsdown:
     skills: false
