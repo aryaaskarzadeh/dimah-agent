@@ -16,12 +16,12 @@ const STATUS = { ...SERVER_ERROR_STATUS, ...USAGE_ERROR_STATUS };
  */
 export const WHEN = {
   SUBJECT_REQUIRED:
-    "The caller has no session or the job has an empty subject ID.",
-  AGENT_UNKNOWN: "The agent name is missing from the server configuration.",
+    "The caller has no session or the subject ID is missing or invalid.",
+  AGENT_UNKNOWN: "The agent name is unregistered or invalid.",
   ROUTE_NOT_FOUND: "No route matches the request path.",
   MESSAGE_ID_REQUIRED:
-    "The turn has no user message ID or the job has no `idempotencyKey`.",
-  INVALID_BODY: "The JSON, trigger, or message list is invalid.",
+    "The user message ID or job `idempotencyKey` is missing or invalid.",
+  INVALID_BODY: "The JSON, trigger, message list, or query is invalid.",
   REQUEST_TOO_LARGE: "The request exceeds `maxRequestBodySize`.",
   UNSUPPORTED_MEDIA_TYPE: "The request needs `Content-Type: application/json`.",
   METHOD_NOT_ALLOWED: "The route does not accept this HTTP method.",
@@ -33,7 +33,7 @@ export const WHEN = {
   STORE_UNAVAILABLE:
     "The ledger operation failed or the schema version differs.",
   QUOTE_INVALID:
-    "Check the amounts, budget IDs, and return value of `toCredits`.",
+    "Check the credit amounts, budget IDs, token counts, and return value of `toCredits`.",
   FORBIDDEN: "`canReadBudget` denied this budget read.",
 } satisfies Record<ErrorCode, string>;
 

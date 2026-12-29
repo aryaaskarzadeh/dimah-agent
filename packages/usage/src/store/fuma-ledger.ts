@@ -6,11 +6,10 @@ import { USAGE_SCHEMA_VERSION, type AgentUsageClient } from "../fuma-db";
 import type { AdmitInput, TurnKey, UsageLedger } from "./ledger";
 
 type Orm = ReturnType<AgentUsageClient["orm"]>;
+const MAX_CREDITS = BigInt(Number.MAX_SAFE_INTEGER);
+const EXPIRY_BATCH_SIZE = 100;
 
-export function createFumaLedger(
-  client: AgentUsageClient,
-  liableTtlMs = 60 * 60 * 1000,
-): UsageLedger {
+export function createFumaLedger(client: AgentUsageClient): UsageLedger {
   async function withStore<T>(run: (db: Orm) => Promise<T>): Promise<T> {
     try {
       const version = await client.version();
@@ -33,13 +32,12 @@ export function createFumaLedger(
         const budgets = [...input.quote.budgets].sort((a, b) =>
           compareIds(a.id, b.id),
         );
-        const holdId = input.holdId ?? crypto.randomUUID();
-        // Another transaction may create a previously unseen budget. PostgreSQL
-        // aborts a transaction on a unique violation, so retry from the start.
+        // A competing insert of a new budget aborts the PostgreSQL
+        // transaction. Retry the entire admission, including the turn key.
         for (let attempt = 0; ; attempt++) {
           try {
             await db.transaction(async (tx) => {
-              await lockTurn(tx, input, holdId);
+              await openHold(tx, input);
               for (const budget of budgets) {
                 await reserveBudget(
                   tx,
@@ -48,24 +46,14 @@ export function createFumaLedger(
                   input.quote.hold,
                 );
               }
-              const reserved = BigInt(input.quote.hold);
-              await tx.create("usageHold", {
-                id: holdId,
-                subjectId: input.subjectId,
-                agent: input.agent,
-                userMessageId: input.userMessageId,
-                trigger: input.trigger,
-                status: "pending",
-                reserved,
-                expiresAt: new Date(input.now.getTime() + input.pendingTtlMs),
-              });
-              for (const budget of budgets) {
-                await tx.create("usageHoldBudget", {
-                  holdId,
-                  budgetId: budget.id,
-                  reserved,
-                });
-              }
+              await tx.createMany(
+                "usageHoldBudget",
+                budgets.map(({ id, limit }) => ({
+                  holdId: input.holdId,
+                  budgetId: id,
+                  limitCredits: BigInt(limit),
+                })),
+              );
             });
             return;
           } catch (error) {
@@ -80,27 +68,30 @@ export function createFumaLedger(
       });
     },
 
-    markLiable(input) {
+    markLiable(input, liableTtlMs) {
       return withStore((db) =>
         db.transaction(async (tx) => {
-          const holdId = await openHoldId(tx, input);
-          if (holdId) {
-            const now = new Date();
-            const { count } = await tx.updateMany("usageHold", {
-              where: (b) =>
-                b.and(
-                  b("id", "=", holdId),
-                  b("status", "=", "pending"),
-                  b("expiresAt", ">", now),
-                ),
-              set: {
-                status: "liable",
-                expiresAt: new Date(now.getTime() + liableTtlMs),
-              },
-            });
-            if (count === 1) return;
+          const now = new Date();
+          const { count } = await tx.updateMany("usageHold", {
+            where: (b) =>
+              b.and(
+                b("id", "=", input.holdId),
+                b("subjectId", "=", input.subjectId),
+                b("agent", "=", input.agent),
+                b("userMessageId", "=", input.userMessageId),
+                b("active", "=", true),
+                b("status", "=", "pending"),
+                b("expiresAt", ">", now),
+              ),
+            set: {
+              status: "liable",
+              liableAt: now,
+              expiresAt: new Date(now.getTime() + liableTtlMs),
+            },
+          });
+          if (count !== 1) {
+            throw usageError("STORE_UNAVAILABLE", "The hold is not pending.");
           }
-          throw usageError("STORE_UNAVAILABLE", "The hold is not pending.");
         }),
       );
     },
@@ -108,22 +99,12 @@ export function createFumaLedger(
     settle(input) {
       return withStore((db) =>
         db.transaction(async (tx) => {
-          const holdId = await openHoldId(tx, input);
-          if (!holdId) return;
-          const { count } = await tx.updateMany("usageHold", {
-            where: (b) =>
-              b.and(
-                b("id", "=", holdId),
-                b.or(b("status", "=", "liable"), b("status", "=", "pending")),
-              ),
-            set: {
-              status: "settled",
-              settled: BigInt(input.credits),
-              inputTokens: BigInt(input.inputTokens),
-              outputTokens: BigInt(input.outputTokens),
-            },
+          await closeHold(tx, input, {
+            reason: "usage",
+            credits: BigInt(input.credits),
+            inputTokens: input.inputTokens,
+            outputTokens: input.outputTokens,
           });
-          if (count === 1) await finishHold(tx, holdId, input.credits);
         }),
       );
     },
@@ -131,10 +112,8 @@ export function createFumaLedger(
     release(input) {
       return withStore((db) =>
         db.transaction(async (tx) => {
-          const holdId = await openHoldId(tx, input);
-          if (!holdId) return;
           // A later beforeProvider hook can still stop this exact attempt.
-          await refund(tx, holdId, input.holdId !== undefined);
+          await closeHold(tx, input, { reason: "release" });
         }),
       );
     },
@@ -148,7 +127,7 @@ export function createFumaLedger(
         const row = await db.findFirst("usageBudget", {
           where: (b) => b("id", "=", id),
         });
-        const used = row ? asNumber(row.used) : 0;
+        const used = row ? asNumber(row.usedCredits) : 0;
         const limit = row ? asNumber(row.limitCredits) : 0;
         return { id, used, limit, remaining: Math.max(0, limit - used) };
       });
@@ -158,28 +137,43 @@ export function createFumaLedger(
       return withStore(async (db) => {
         let released = 0;
         let kept = 0;
-        const expired = await db.findMany("usageHold", {
-          where: (b) =>
-            b.and(
-              b.or(b("status", "=", "pending"), b("status", "=", "liable")),
-              b("expiresAt", "<=", now),
-            ),
-        });
-        for (const hold of expired) {
-          if (hold.status === "pending") {
-            released += await db.transaction((tx) =>
-              refund(tx, hold.id, false),
-            );
-          } else {
-            kept += await db.transaction(async (tx) => {
-              const { count } = await tx.updateMany("usageHold", {
-                where: (b) =>
-                  b.and(b("id", "=", hold.id), b("status", "=", "liable")),
-                set: { status: "settled", settled: hold.reserved },
-              });
-              if (count === 1) await unlock(tx, hold.id);
-              return count;
+        // Closed rows leave the result set. An offset would skip the next batch.
+        for (const status of ["pending", "liable"] as const) {
+          for (;;) {
+            const expired = await db.findMany("usageHold", {
+              select: [
+                "id",
+                "subjectId",
+                "agent",
+                "userMessageId",
+                "reservedCredits",
+              ],
+              where: (b) =>
+                b.and(
+                  b("status", "=", status),
+                  b("expiresAt", "<=", now),
+                  b("active", "=", true),
+                ),
+              orderBy: ["expiresAt", "asc"],
+              limit: EXPIRY_BATCH_SIZE,
             });
+            for (const hold of expired) {
+              const changed = await db.transaction((tx) =>
+                closeHold(
+                  tx,
+                  { ...hold, holdId: hold.id },
+                  {
+                    reason: "expired",
+                    now,
+                    status,
+                    credits: status === "liable" ? hold.reservedCredits : null,
+                  },
+                ),
+              );
+              if (status === "pending") released += changed;
+              else kept += changed;
+            }
+            if (expired.length < EXPIRY_BATCH_SIZE) break;
           }
         }
         return { released, kept };
@@ -188,18 +182,21 @@ export function createFumaLedger(
   };
 }
 
-/** Acquire the unique key before checking history or touching any budgets. */
-async function lockTurn(
-  tx: Orm,
-  input: AdmitInput,
-  holdId: string,
-): Promise<void> {
+/** Acquire the unique turn key before checking history or touching budgets. */
+async function openHold(tx: Orm, input: AdmitInput): Promise<void> {
   try {
-    await tx.create("usageTurnLock", {
+    await tx.create("usageHold", {
+      id: input.holdId,
       subjectId: input.subjectId,
       agent: input.agent,
       userMessageId: input.userMessageId,
-      holdId,
+      trigger: input.trigger,
+      status: "pending",
+      active: true,
+      reservedCredits: BigInt(input.quote.hold),
+      budgetCount: input.quote.budgets.length,
+      createdAt: input.now,
+      expiresAt: new Date(input.now.getTime() + input.pendingTtlMs),
     });
   } catch (error) {
     if (error instanceof UniqueConstraintError) {
@@ -209,6 +206,7 @@ async function lockTurn(
   }
   if (input.trigger === "regenerate-message") return;
   const settled = await tx.findFirst("usageHold", {
+    select: ["id"],
     where: (b) =>
       b.and(
         b("subjectId", "=", input.subjectId),
@@ -229,55 +227,30 @@ async function reserveBudget(
   if (hold > limit) {
     throw usageError("QUOTA_EXCEEDED", "Not enough credit for this turn.");
   }
-  // An insert race restarts admission. A failed conditional update on an
-  // existing row means this budget really cannot cover the hold.
   const existing = await tx.findFirst("usageBudget", {
     where: (b) => b("id", "=", id),
   });
   if (!existing) {
     await tx.create("usageBudget", {
       id,
-      used: BigInt(hold),
+      usedCredits: BigInt(hold),
       limitCredits: BigInt(limit),
     });
     return;
   }
+  asNumber(existing.usedCredits);
   const { count } = await tx.updateMany("usageBudget", {
     where: (b) =>
-      b.and(b("id", "=", id), b("used", "<=", BigInt(limit - hold))),
-    set: { used: increment(BigInt(hold)), limitCredits: BigInt(limit) },
+      b.and(
+        b("id", "=", id),
+        b("usedCredits", ">=", 0n),
+        b("usedCredits", "<=", BigInt(limit - hold)),
+      ),
+    set: { usedCredits: increment(BigInt(hold)), limitCredits: BigInt(limit) },
   });
   if (count !== 1) {
     throw usageError("QUOTA_EXCEEDED", "Not enough credit for this turn.");
   }
-}
-
-async function openHoldId(tx: Orm, input: TurnKey) {
-  const lock = await tx.findFirst("usageTurnLock", {
-    where: (b) =>
-      b.and(
-        b("subjectId", "=", input.subjectId),
-        b("agent", "=", input.agent),
-        b("userMessageId", "=", input.userMessageId),
-      ),
-  });
-  if (input.holdId !== undefined && lock?.holdId !== input.holdId) return;
-  return lock?.holdId;
-}
-
-async function refund(tx: Orm, holdId: string, beforeProvider: boolean) {
-  const { count } = await tx.updateMany("usageHold", {
-    where: (b) =>
-      b.and(
-        b("id", "=", holdId),
-        beforeProvider
-          ? b.or(b("status", "=", "pending"), b("status", "=", "liable"))
-          : b("status", "=", "pending"),
-      ),
-    set: { status: "released" },
-  });
-  if (count === 1) await finishHold(tx, holdId, 0);
-  return count;
 }
 
 // Always take budget locks in the same order, independent of process locale.
@@ -285,27 +258,80 @@ function compareIds(a: string, b: string) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** Only the transaction that changed the hold status adjusts the budgets. */
-async function finishHold(tx: Orm, holdId: string, credits: number) {
+type Outcome =
+  | {
+      reason: "usage";
+      credits: bigint;
+      inputTokens?: number;
+      outputTokens?: number;
+    }
+  | { reason: "release" }
+  | {
+      reason: "expired";
+      now: Date;
+      status: "pending" | "liable";
+      credits: bigint | null;
+    };
+
+/** Only the transaction that closes the attempt may adjust its budgets. */
+async function closeHold(tx: Orm, key: TurnKey, outcome: Outcome) {
+  const expiry = outcome.reason === "expired" ? outcome : undefined;
+  const usage = outcome.reason === "usage" ? outcome : undefined;
+  const settled = outcome.reason === "release" ? null : outcome.credits;
+  const [hold] = await tx
+    .updateMany("usageHold", {
+      where: (b) =>
+        b.and(
+          b("id", "=", key.holdId),
+          b("subjectId", "=", key.subjectId),
+          b("agent", "=", key.agent),
+          b("userMessageId", "=", key.userMessageId),
+          b("active", "=", true),
+          outcome.reason === "release"
+            ? b("status", "in", ["pending", "liable"])
+            : b("status", "=", expiry?.status ?? "liable"),
+          expiry ? b("expiresAt", "<=", expiry.now) : true,
+        ),
+      set: {
+        active: null,
+        status: settled === null ? "released" : "settled",
+        closedAt: expiry?.now ?? new Date(),
+        closeReason: outcome.reason,
+        settledCredits: settled,
+        inputTokens:
+          usage?.inputTokens == null ? null : BigInt(usage.inputTokens),
+        outputTokens:
+          usage?.outputTokens == null ? null : BigInt(usage.outputTokens),
+      },
+    })
+    .forceReturning();
+  if (!hold) return 0;
+  const reserved = BigInt(asNumber(hold.reservedCredits));
+  const delta = (settled ?? 0n) - reserved;
   const shares = await tx.findMany("usageHoldBudget", {
-    where: (b) => b("holdId", "=", holdId),
+    select: ["budgetId"],
+    where: (b) => b("holdId", "=", hold.id),
   });
-  if (shares.length === 0) throw usageError("STORE_UNAVAILABLE");
+  if (!reserved || !shares.length || shares.length !== hold.budgetCount) {
+    throw usageError("STORE_UNAVAILABLE");
+  }
   for (const share of shares.sort((a, b) =>
     compareIds(a.budgetId, b.budgetId),
   )) {
     const { count } = await tx.updateMany("usageBudget", {
-      where: (b) => b("id", "=", share.budgetId),
-      set: { used: increment(BigInt(credits) - BigInt(share.reserved)) },
+      where: (b) =>
+        b.and(
+          b("id", "=", share.budgetId),
+          b("usedCredits", ">=", reserved),
+          b(
+            "usedCredits",
+            "<=",
+            delta > 0n ? MAX_CREDITS - delta : MAX_CREDITS,
+          ),
+        ),
+      set: { usedCredits: increment(delta) },
     });
     if (count !== 1) throw usageError("STORE_UNAVAILABLE");
   }
-  await unlock(tx, holdId);
-}
-
-async function unlock(tx: Orm, holdId: string) {
-  const { count } = await tx.deleteMany("usageTurnLock", {
-    where: (b) => b("holdId", "=", holdId),
-  });
-  if (count !== 1) throw usageError("STORE_UNAVAILABLE");
+  return 1;
 }

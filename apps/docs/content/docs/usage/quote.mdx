@@ -29,12 +29,12 @@ user and also caps the total shared by everyone calling the same agent.
 cover the **full** 200 credits. If one falls short, the transaction rolls
 back and the server returns `QUOTA_EXCEEDED`.
 
-| Field     | Rule                                       |
-| --------- | ------------------------------------------ |
-| `hold`    | Positive safe integer.                     |
-| `budgets` | At least one entry.                        |
-| `id`      | Nonempty string, unique within this quote. |
-| `limit`   | Nonnegative safe integer for that budget.  |
+| Field     | Rule                                                              |
+| --------- | ----------------------------------------------------------------- |
+| `hold`    | Positive safe integer.                                            |
+| `budgets` | At least one entry.                                               |
+| `id`      | A valid [budget ID](/docs/usage/holds), unique within this quote. |
+| `limit`   | Nonnegative safe integer for that budget.                         |
 
 ## Calculate the charge
 
@@ -46,3 +46,6 @@ If actual usage costs 250, the ledger adds 50 to each budget, even if this
 takes it past the limit. Set the hold with that possibility in mind.
 
 Return a nonnegative safe integer. Invalid amounts raise `QUOTE_INVALID`.
+Choose credit units so each budget's total stays within
+`Number.MAX_SAFE_INTEGER`. If a settlement would exceed that range, the
+ledger rolls back all its changes and leaves the hold liable.

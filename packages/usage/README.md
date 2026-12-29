@@ -10,6 +10,10 @@ npm i @dimah-agent/server @dimah-agent/usage ai@^7.1.15
 Keep both `@dimah-agent` packages on the same version. [Create the tables](https://agent.dimah.dev/docs/usage/schema)
 in PostgreSQL or SQLite using Drizzle, Prisma, or Kysely.
 
+The current schema is `1.0.0`. Keep the three `dimah_agent_usage_*` tables
+and FumaDB's settings table together. Enable foreign keys on every SQLite
+connection.
+
 ## Set a monthly limit
 
 ```ts
@@ -47,6 +51,10 @@ export const agents = dimahAgent({
 Pass your Drizzle instance, session lookup, and model. This example starts a
 new budget each UTC month. If any budget cannot cover the full hold, the
 server rejects the turn before calling the provider.
+
+Use stable, nonblank IDs of at most 255 UTF-16 code units, including any
+tenant and period prefixes. Pass exactly one store to `usage()`. Use
+`client` for a database or `ledger: createMemoryLedger()` for tests.
 
 ## Read balances and clean up holds
 

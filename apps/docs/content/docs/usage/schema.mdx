@@ -10,8 +10,9 @@ icon: Database
 | Prisma  | `@prisma/client` 6 or 7 | Generate models, then run Prisma Migrate.       |
 | Kysely  | `^0.29.8`               | Call `migrate` on an empty database.            |
 
-The plugin includes FumaDB and the adapters. Use `provider: "sqlite"` in
-place of `"postgresql"` for SQLite.
+The plugin includes FumaDB and the adapters. Set `provider` to `"postgresql"`
+or `"sqlite"`. Use database foreign keys and enable `PRAGMA foreign_keys = ON`
+on each SQLite connection before running migrations or serving traffic.
 
 ## Drizzle
 
@@ -66,17 +67,33 @@ const client = AgentUsage.client(kyselyAdapter({ db, provider: "postgresql" }));
 await migrate(client);
 ```
 
-Run this during setup. It skips a matching schema and refuses to upgrade an
-existing version.
+Run this during setup. It skips a matching schema and stops on a version
+mismatch.
 
 ## Tables
 
-| Table               | Contents                                                      |
-| ------------------- | ------------------------------------------------------------- |
-| `usage_budget`      | Balance and last applied limit for each budget.               |
-| `usage_hold`        | Reservation, status, expiry, token counts, and final charge.  |
-| `usage_hold_budget` | Every budget charged for a reservation.                       |
-| `usage_turn_lock`   | One lock per open turn, keyed by subject, agent, and message. |
+Schema `1.0.0` stores three ledger tables in your app's database. Keep the
+generated `private_dimah_agent_usage_settings` table with them. FumaDB uses
+it for schema versioning.
 
-If the store is unavailable or the schema differs from `USAGE_SCHEMA_VERSION`,
-the plugin denies admission with `STORE_UNAVAILABLE`.
+| Table                           | Contents                                                                                                        |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `dimah_agent_usage_budget`      | Current `used_credits` and the last accepted `limit_credits` for one budget ID.                                 |
+| `dimah_agent_usage_hold`        | One row per attempt, including reserved and settled credits, token counts, timestamps and the reason it closed. |
+| `dimah_agent_usage_hold_budget` | One link per hold and budget, with the budget limit at admission.                                               |
+
+The hold ID is the server's `attemptId`. An open hold has `active = TRUE`.
+The unique key on subject ID, agent, user message ID and `active` prevents
+two attempts from holding the same turn. Closing the hold sets `active` to
+`NULL` in the same transaction as the balance changes. Keep closed rows for
+[retry checks](/docs/usage/holds).
+
+Each budget covers the full `reserved_credits`. Foreign keys protect both
+ends of the link. Settlement checks the number of links against `budget_count`
+before adjusting balances. A missing link rolls back the transaction.
+
+## Version check
+
+Generate and migrate with the same package version you deploy. The plugin
+denies admission with `STORE_UNAVAILABLE` when the adapter reports a version
+other than `USAGE_SCHEMA_VERSION` or the database operation fails.

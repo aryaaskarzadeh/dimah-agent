@@ -1,5 +1,6 @@
 import { dimahAgent } from "@dimah-agent/server";
 import { afterEach, describe, expect, it } from "vitest";
+import { USAGE_SCHEMA_VERSION } from "../fuma-db";
 import { createFumaLedger } from "../store/fuma-ledger";
 import { model, request } from "../test/chat";
 import { testDatabases } from "../test/databases";
@@ -210,7 +211,7 @@ describe.each(testDatabases)("usage plugin on $name", (databaseFactory) => {
   it("releases an expired pending hold and keeps an expired liable hold", async () => {
     const database = await databaseFactory.create();
     close = database.close;
-    const ledger = createFumaLedger(database.client, 1);
+    const ledger = createFumaLedger(database.client);
     const agents = dimahAgent({
       resolveSubject: () => ({ id: "arya" }),
       agents: { support: { model: model() } },
@@ -233,6 +234,7 @@ describe.each(testDatabases)("usage plugin on $name", (databaseFactory) => {
       subjectId: "arya",
       agent: "support",
       userMessageId: "pending-expired",
+      holdId: "pending-expired",
       trigger: "submit-message",
       quote: { hold: 20, budgets: [{ id: "arya:month", limit: 100 }] },
       now: new Date(Date.now() - 1_000),
@@ -242,22 +244,51 @@ describe.each(testDatabases)("usage plugin on $name", (databaseFactory) => {
       subjectId: "arya",
       agent: "support",
       userMessageId: "liable-expired",
+      holdId: "liable-expired",
       trigger: "submit-message",
       quote: { hold: 20, budgets: [{ id: "arya:month", limit: 100 }] },
       now: new Date(),
       pendingTtlMs: 60_000,
     });
-    await ledger.markLiable({
-      subjectId: "arya",
-      agent: "support",
-      userMessageId: "liable-expired",
-    });
+    await ledger.markLiable(
+      {
+        subjectId: "arya",
+        agent: "support",
+        userMessageId: "liable-expired",
+        holdId: "liable-expired",
+      },
+      1,
+    );
 
     const now = new Date(Date.now() + 1_000);
     await expect(agents.usage.releaseExpired({ now })).resolves.toEqual({
       released: 1,
       kept: 1,
     });
+    const holds = await database.client
+      .orm(USAGE_SCHEMA_VERSION)
+      .findMany("usageHold", {
+        orderBy: ["id", "asc"],
+      });
+    expect(holds).toMatchObject([
+      {
+        status: "settled",
+        active: null,
+        closeReason: "expired",
+        closedAt: now,
+        settledCredits: 20n,
+        inputTokens: null,
+        outputTokens: null,
+      },
+      {
+        status: "released",
+        active: null,
+        closeReason: "expired",
+        closedAt: now,
+        settledCredits: null,
+        liableAt: null,
+      },
+    ]);
     await expect(
       agents.usage.budget({ id: "arya:month" }),
     ).resolves.toMatchObject({ used: 20 });

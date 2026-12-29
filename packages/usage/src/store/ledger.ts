@@ -26,26 +26,25 @@ export interface AdmitInput extends TurnKey {
 
 export interface SettleInput extends TurnKey {
   credits: number;
-  inputTokens: number;
-  outputTokens: number;
+  inputTokens?: number;
+  outputTokens?: number;
 }
 
 export interface UsageLedger {
   admit(input: AdmitInput): Promise<void>;
-  markLiable(input: TurnKey): Promise<void>;
+  /** Replace the pending deadline with a liability deadline for this attempt. */
+  markLiable(input: TurnKey, liableTtlMs: number): Promise<void>;
   settle(input: SettleInput): Promise<void>;
+  /** Only called if the provider never started, including a later hook denial. */
   release(input: TurnKey): Promise<void>;
   abandon(input: TurnKey): Promise<void>;
   budget(id: string): Promise<BudgetSnapshot>;
-  releaseExpired(
-    now: Date,
-    liableTtlMs: number,
-  ): Promise<{ released: number; kept: number }>;
+  releaseExpired(now: Date): Promise<{ released: number; kept: number }>;
 }
 
 export interface TurnKey {
   /** Identifies the exact reservation when a turn is retried or regenerated. */
-  holdId?: string;
+  holdId: string;
   subjectId: string;
   agent: string;
   userMessageId: string;

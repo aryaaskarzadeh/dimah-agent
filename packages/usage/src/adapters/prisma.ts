@@ -1,15 +1,16 @@
-import type { Provider } from "fumadb";
 import type { FumaDBAdapter } from "fumadb/adapters";
 import { prismaAdapter as createPrismaAdapter } from "fumadb/adapters/prisma";
+import { assertProvider, type UsageProvider } from "./provider";
 
 // Keep the optional MongoDB driver out of SQL consumers' declarations.
 export interface PrismaConfig {
-  provider: Provider;
+  provider: UsageProvider;
   prisma: unknown;
   relationMode?: "prisma" | "foreign-keys";
-  db?: unknown;
 }
 
 /** `AgentUsage.client(prismaAdapter({ prisma, provider: "postgresql" }))`. */
-export const prismaAdapter: (options: PrismaConfig) => FumaDBAdapter =
-  createPrismaAdapter;
+export function prismaAdapter(options: PrismaConfig): FumaDBAdapter {
+  assertProvider(options.provider);
+  return createPrismaAdapter(options);
+}

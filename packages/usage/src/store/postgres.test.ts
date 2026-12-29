@@ -1,0 +1,120 @@
+import { PrismaPg } from "@prisma/adapter-pg";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Kysely, PostgresDialect } from "kysely";
+import { Pool } from "pg";
+import { describe, expect, it } from "vitest";
+import { drizzleAdapter } from "../adapters/drizzle";
+import { kyselyAdapter } from "../adapters/kysely";
+import { prismaAdapter } from "../adapters/prisma";
+import { AgentUsage, type AgentUsageClient } from "../fuma-db";
+import { migrate } from "../migrate";
+import { importDrizzleSchema } from "../test/generated-schema";
+import { preparePrisma } from "../test/prisma";
+import { createFumaLedger } from "./fuma-ledger";
+
+const connectionString = process.env.DIMAH_AGENT_TEST_POSTGRES_URL;
+const provider = "postgresql";
+
+// Each test owns a fresh schema. Never run migrations in the default schema.
+async function withSchema(run: (pool: Pool, schema: string) => Promise<void>) {
+  const schema = "usage_" + crypto.randomUUID().replaceAll("-", "");
+  const pool = new Pool({
+    connectionString,
+    options: `-c search_path=${schema}`,
+  });
+  try {
+    await pool.query(`CREATE SCHEMA "${schema}"`);
+    try {
+      const current = await pool.query<{ name: string }>(
+        "SELECT current_schema() AS name",
+      );
+      expect(current.rows[0]?.name).toBe(schema);
+      await run(pool, schema);
+    } finally {
+      await pool.query(`DROP SCHEMA "${schema}" CASCADE`);
+    }
+  } finally {
+    await pool.end();
+  }
+}
+
+async function race(client: AgentUsageClient) {
+  const ledger = createFumaLedger(client);
+  const attempt = (userMessageId: string) => ({
+    holdId: crypto.randomUUID(),
+    subjectId: "arya",
+    agent: "support",
+    userMessageId,
+    trigger: "generate" as const,
+    now: new Date(),
+    pendingTtlMs: 60_000,
+    quote: { hold: 10, budgets: [{ id: "month", limit: 100 }] },
+  });
+  const requests = Array.from({ length: 14 }, (_, i) => attempt(String(i)));
+  const results = await Promise.allSettled(
+    requests.map((turn) => ledger.admit(turn)),
+  );
+  const winners = requests.filter((_, i) => results[i]?.status === "fulfilled");
+  expect(winners).toHaveLength(10);
+  for (const result of results.filter((r) => r.status === "rejected")) {
+    expect(result.reason).toMatchObject({ code: "QUOTA_EXCEEDED" });
+  }
+
+  await Promise.all(winners.map((turn) => ledger.markLiable(turn, 60_000)));
+  // Two independent workers try to settle each reservation.
+  await Promise.all(
+    [...winners, ...winners].map((turn) =>
+      ledger.settle({ ...turn, credits: 3 }),
+    ),
+  );
+  expect(await ledger.budget("month")).toMatchObject({ used: 30 });
+
+  const duplicate = await Promise.allSettled(
+    Array.from({ length: 6 }, () => ledger.admit(attempt("duplicate"))),
+  );
+  expect(duplicate.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  for (const result of duplicate.filter((r) => r.status === "rejected")) {
+    expect(result.reason).toMatchObject({ code: "TURN_IN_PROGRESS" });
+  }
+  const cutoff = new Date(Date.now() + 120_000);
+  const counts = await Promise.all([
+    ledger.releaseExpired(cutoff),
+    ledger.releaseExpired(cutoff),
+  ]);
+  expect(counts[0].released + counts[1].released).toBe(1);
+  expect(await ledger.budget("month")).toMatchObject({ used: 30 });
+}
+
+describe.runIf(connectionString)("PostgreSQL connection pool", () => {
+  it.each(["kysely", "drizzle"])(
+    "serializes reservations through %s",
+    async (adapter) => {
+      expect.hasAssertions();
+      await withSchema(async (pool) => {
+        const db = new Kysely({ dialect: new PostgresDialect({ pool }) });
+        const client = AgentUsage.client(kyselyAdapter({ db, provider }));
+        await migrate(client);
+        if (adapter === "kysely") return race(client);
+        const { relations } = await importDrizzleSchema(provider);
+        const orm = drizzle({ client: pool, relations });
+        await race(AgentUsage.client(drizzleAdapter({ db: orm, provider })));
+      });
+    },
+  );
+
+  it("serializes reservations through Prisma with generated PostgreSQL DDL", async () => {
+    expect.hasAssertions();
+    const { prisma: module, sql } = await preparePrisma(provider);
+    await withSchema(async (pool, schema) => {
+      await pool.query(sql.replaceAll('"public"', `"${schema}"`));
+      const prisma = new module.PrismaClient({
+        adapter: new PrismaPg(pool, { schema }),
+      });
+      try {
+        await race(AgentUsage.client(prismaAdapter({ prisma, provider })));
+      } finally {
+        await prisma.$disconnect();
+      }
+    });
+  });
+});

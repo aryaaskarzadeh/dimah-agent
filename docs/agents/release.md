@@ -38,6 +38,10 @@ pnpm lint
 pnpm test
 ```
 
-`pnpm check-packages` builds both libraries, checks the manifests and file lists from `pnpm pack --dry-run`, and loads each JavaScript entry point. It also checks that the usage plugin requires the matching server version.
+`pnpm check-packages` builds both libraries, checks the manifests and file lists from `pnpm pack --dry-run`, and loads each JavaScript entry point. It also checks that the usage plugin requires the matching server version and compares the example's Drizzle schema with the output of the built CLI.
+
+For schema changes, run `pnpm --filter @dimah-agent/example-with-nextjs db:generate` and format the generated file. Check the version and table names in the database setup guide. Verify overlapping reservations and duplicate settlement with independent PostgreSQL connections as well as the local test databases.
+
+CI runs the connection pool tests on PostgreSQL 18. To include them locally, set `DIMAH_AGENT_TEST_POSTGRES_URL` to a disposable database before running `pnpm test`. The test role needs permission to create schemas. Each test creates and removes its own schema.
 
 After changelogs merge to `main`, `pnpm tegami ci` writes the lock, opens the version pull request, and publish runs from the workflow added with the first release.

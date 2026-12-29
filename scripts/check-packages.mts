@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
+import { readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { format, resolveConfig } from "prettier";
 
 interface PackedLibrary {
   name: string;
@@ -58,4 +61,33 @@ for (const { name, files, manifest } of packages) {
     );
   }
   console.log(`Checked ${name} (${paths.size} files)`);
+}
+
+// Exercise the built CLI and catch stale relations before shipping the example.
+const example = resolve("examples/with-nextjs");
+const filepath = resolve(example, "db/usage.ts");
+const generated = resolve(tmpdir(), `dimah-agent-${crypto.randomUUID()}.ts`);
+try {
+  execFileSync(
+    process.execPath,
+    [
+      "--import",
+      "tsx",
+      "scripts/usage.mts",
+      "generate",
+      "latest",
+      "-o",
+      generated,
+    ],
+    { cwd: example },
+  );
+  const options = { ...(await resolveConfig(filepath)), filepath };
+  assert.equal(
+    await format(readFileSync(filepath, "utf8"), options),
+    await format(readFileSync(generated, "utf8"), options),
+    "The Drizzle schema is stale. Run pnpm --filter @dimah-agent/example-with-nextjs db:generate.",
+  );
+  console.log("Checked the generated Drizzle schema");
+} finally {
+  rmSync(generated, { force: true });
 }

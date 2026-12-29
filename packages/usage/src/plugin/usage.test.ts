@@ -1,10 +1,87 @@
 import { AgentError, dimahAgent } from "@dimah-agent/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createMemoryLedger } from "../store/memory-ledger";
 import { model, request } from "../test/chat";
 import { usage } from "./usage";
 
 describe("usage plugin", () => {
+  it.each([" ", "a\0b", "\ud800", "x".repeat(256)])(
+    "rejects invalid keys before pricing or starting a model (%#)",
+    async (key) => {
+      const provider = model();
+      const quote = vi.fn(() => ({
+        hold: 1,
+        budgets: [{ id: "valid", limit: 10 }],
+      }));
+      const canReadBudget = vi.fn(() => true);
+      const agents = dimahAgent({
+        resolveSubject: () => ({ id: "arya" }),
+        agents: { support: { model: provider } },
+        plugins: [
+          usage({
+            ledger: createMemoryLedger(),
+            quote,
+            toCredits: () => 1,
+            canReadBudget,
+          }),
+        ],
+      });
+      const response = await agents.handler(request(key));
+      expect(response.status).toBe(400);
+      await expect(
+        agents.api.generate({
+          agent: "support",
+          subject: { id: "arya" },
+          prompt: "hello",
+          idempotencyKey: key,
+        }),
+      ).rejects.toMatchObject({ code: "MESSAGE_ID_REQUIRED" });
+      expect(quote).not.toHaveBeenCalled();
+      await expect(agents.usage.budget({ id: key })).rejects.toThrow(
+        RangeError,
+      );
+      quote.mockReturnValue({ hold: 1, budgets: [{ id: key, limit: 10 }] });
+      await expect(
+        (await agents.handler(request("valid"))).json(),
+      ).resolves.toMatchObject({ code: "QUOTE_INVALID" });
+      expect(provider.doStreamCalls).toHaveLength(0);
+      expect(provider.doGenerateCalls).toHaveLength(0);
+    },
+  );
+
+  it("preserves valid Unicode keys and rejects an invalid cleanup date", async () => {
+    const key = "آ".repeat(255);
+    const ledger = createMemoryLedger();
+    const canReadBudget = vi.fn(() => true);
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: key }),
+      agents: { support: { model: model() } },
+      plugins: [
+        usage({
+          ledger,
+          quote: () => ({ hold: 2, budgets: [{ id: key, limit: 10 }] }),
+          toCredits: () => 1,
+          canReadBudget,
+        }),
+      ],
+    });
+    const response = await agents.handler(request(key));
+    expect(response.status).toBe(200);
+    await response.text();
+    expect(await agents.usage.budget({ id: key })).toMatchObject({
+      id: key,
+      used: 1,
+    });
+    const invalid = await agents.handler(
+      new Request("https://app.test/api/agent/usage/budget?id=abc%00def"),
+    );
+    expect(invalid.status).toBe(400);
+    expect(canReadBudget).not.toHaveBeenCalled();
+    await expect(
+      agents.usage.releaseExpired({ now: new Date(Number.NaN) }),
+    ).rejects.toThrow(RangeError);
+  });
+
   it.each(["admit", "beforeProvider"] as const)(
     "refunds the hold if a later plugin rejects %s",
     async (hook) => {
@@ -151,6 +228,7 @@ describe("usage plugin", () => {
       subjectId: "arya",
       agent: "support",
       userMessageId: "seed",
+      holdId: "seed",
       trigger: "generate",
       quote: { hold: 20, budgets: [{ id: "arya:month", limit: 100 }] },
       now: new Date(),

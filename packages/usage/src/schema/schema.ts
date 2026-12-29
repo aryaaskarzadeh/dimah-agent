@@ -1,50 +1,75 @@
-import { column, idColumn, schema, table } from "fumadb/schema";
+import {
+  column,
+  idColumn,
+  schema,
+  table,
+  type RelationsMap,
+} from "fumadb/schema";
 
-const usageBudget = table("usage_budget", {
+const usageBudget = table("dimah_agent_usage_budget", {
   id: idColumn("id", "varchar(255)"),
-  used: column("used", "bigint"),
+  usedCredits: column("used_credits", "bigint"),
   limitCredits: column("limit_credits", "bigint"),
 });
 
-const usageHold = table("usage_hold", {
-  id: idColumn("id", "varchar(255)").defaultTo$("auto"),
+const usageHold = table("dimah_agent_usage_hold", {
+  id: idColumn("id", "varchar(36)"),
   subjectId: column("subject_id", "varchar(255)"),
   agent: column("agent", "varchar(255)"),
   userMessageId: column("user_message_id", "varchar(255)"),
-  trigger: column("trigger", "varchar(32)"),
+  trigger: column("turn_trigger", "varchar(32)"),
   status: column("status", "varchar(16)"),
-  reserved: column("reserved", "bigint"),
-  settled: column("settled", "bigint").nullable(),
+  // TRUE owns the turn. PostgreSQL and SQLite allow multiple NULLs for
+  // closed attempts, so closing the hold also releases its unique key.
+  active: column("active", "bool").nullable(),
+  reservedCredits: column("reserved_credits", "bigint"),
+  budgetCount: column("budget_count", "integer"),
+  settledCredits: column("settled_credits", "bigint").nullable(),
   inputTokens: column("input_tokens", "bigint").nullable(),
   outputTokens: column("output_tokens", "bigint").nullable(),
-  createdAt: column("created_at", "timestamp").defaultTo$("now"),
+  createdAt: column("created_at", "timestamp"),
   expiresAt: column("expires_at", "timestamp"),
+  liableAt: column("liable_at", "timestamp").nullable(),
+  closedAt: column("closed_at", "timestamp").nullable(),
+  closeReason: column("close_reason", "varchar(16)").nullable(),
 })
-  .index("usage_hold_turn_idx", ["subjectId", "agent", "userMessageId"])
-  .index("usage_hold_expiry_idx", ["status", "expiresAt"]);
+  .unique("dimah_agent_usage_hold_turn_uk", [
+    "subjectId",
+    "agent",
+    "userMessageId",
+    "active",
+  ])
+  .index("dimah_agent_usage_hold_expiry_idx", ["status", "expiresAt"]);
 
-const usageHoldBudget = table("usage_hold_budget", {
-  id: idColumn("id", "varchar(255)").defaultTo$("auto"),
-  holdId: column("hold_id", "varchar(255)"),
+// Each linked budget covers the same hold. Capture the limit at admission
+// because a subsequent quote can change the budget's current limit.
+const usageHoldBudget = table("dimah_agent_usage_hold_budget", {
+  id: idColumn("id", "varchar(36)").defaultTo$("auto"),
+  holdId: column("hold_id", "varchar(36)"),
   budgetId: column("budget_id", "varchar(255)"),
-  reserved: column("reserved", "bigint"),
-}).unique("usage_hold_budget_uk", ["holdId", "budgetId"]);
+  limitCredits: column("limit_credits", "bigint"),
+})
+  .unique("dimah_agent_usage_hold_budget_uk", ["holdId", "budgetId"])
+  .index("dimah_agent_usage_hold_budget_by_budget_idx", ["budgetId"]);
 
-/** One open turn per subject, agent, and user message. Deleted on settle or release. */
-const usageTurnLock = table("usage_turn_lock", {
-  id: idColumn("id", "varchar(255)").defaultTo$("auto"),
-  subjectId: column("subject_id", "varchar(255)"),
-  agent: column("agent", "varchar(255)"),
-  userMessageId: column("user_message_id", "varchar(255)"),
-  holdId: column("hold_id", "varchar(255)"),
-}).unique("usage_turn_lock_uk", ["subjectId", "agent", "userMessageId"]);
+const version = "1.0.0";
+const tables = { usageBudget, usageHold, usageHoldBudget };
+const relations = {
+  usageBudget: (r) => ({ holdBudgets: r.many("usageHoldBudget") }),
+  usageHold: (r) => ({ holdBudgets: r.many("usageHoldBudget") }),
+  usageHoldBudget: (r) => ({
+    hold: r.one("usageHold", ["holdId", "id"]).foreignKey({
+      name: "dimah_agent_usage_hold_budget_hold_id_fkey",
+    }),
+    budget: r.one("usageBudget", ["budgetId", "id"]).foreignKey({
+      name: "dimah_agent_usage_hold_budget_budget_id_fkey",
+    }),
+  }),
+} satisfies RelationsMap<typeof tables>;
 
-export const usageSchema = schema({
-  version: "1.0.0",
-  tables: {
-    usageBudget,
-    usageHold,
-    usageHoldBudget,
-    usageTurnLock,
-  },
-});
+// Keep the recursive relation types in the published declarations. Expanding
+// them during declaration emit loses the type of the inverse relation.
+type UsageSchema = ReturnType<
+  typeof schema<typeof version, typeof tables, typeof relations>
+>;
+export const usageSchema: UsageSchema = schema({ version, tables, relations });

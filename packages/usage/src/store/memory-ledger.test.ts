@@ -14,6 +14,7 @@ function admit(
     subjectId: "arya",
     agent: "support",
     userMessageId: messageId,
+    holdId: messageId,
     trigger: "submit-message",
     quote,
     now: new Date(),
@@ -39,15 +40,20 @@ describe("memory ledger", () => {
   it("settles from actual credits and returns the unused hold", async () => {
     const ledger = createMemoryLedger();
     await admit(ledger, "msg-1");
-    await ledger.markLiable({
-      subjectId: "arya",
-      agent: "support",
-      userMessageId: "msg-1",
-    });
+    await ledger.markLiable(
+      {
+        subjectId: "arya",
+        agent: "support",
+        userMessageId: "msg-1",
+        holdId: "msg-1",
+      },
+      60_000,
+    );
     await ledger.settle({
       subjectId: "arya",
       agent: "support",
       userMessageId: "msg-1",
+      holdId: "msg-1",
       credits: 30,
       inputTokens: 10,
       outputTokens: 5,
@@ -65,21 +71,27 @@ describe("memory ledger", () => {
       subjectId: "arya",
       agent: "support",
       userMessageId: "pending",
+      holdId: "pending",
     });
     await expect(ledger.budget("arya:2026-12")).resolves.toMatchObject({
       used: 0,
     });
 
     await admit(ledger, "liable");
-    await ledger.markLiable({
-      subjectId: "arya",
-      agent: "support",
-      userMessageId: "liable",
-    });
+    await ledger.markLiable(
+      {
+        subjectId: "arya",
+        agent: "support",
+        userMessageId: "liable",
+        holdId: "liable",
+      },
+      60_000,
+    );
     await ledger.abandon({
       subjectId: "arya",
       agent: "support",
       userMessageId: "liable",
+      holdId: "liable",
     });
     await expect(ledger.budget("arya:2026-12")).resolves.toMatchObject({
       used: 80,

@@ -20,7 +20,7 @@ export function assertCredits(value: number, label: string): number {
   if (!Number.isSafeInteger(value) || value < 0) {
     throw usageError(
       "QUOTE_INVALID",
-      `${label} must be a non-negative integer.`,
+      `${label} must be a non-negative safe integer.`,
     );
   }
   return value;

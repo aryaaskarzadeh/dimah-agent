@@ -1,6 +1,7 @@
 import { createAgentEndpoint } from "@dimah-agent/server";
 import { z } from "zod";
 import { usageError } from "../store/credits";
+import { isUsageId } from "../schema/identifiers";
 import type { UsageApi } from "./usage";
 
 export function usageEndpoints(
@@ -15,12 +16,15 @@ export function usageEndpoints(
       "/usage/budget",
       {
         method: "GET",
-        query: z.object({ id: z.string().min(1) }),
+        query: z.object({ id: z.string().refine(isUsageId) }),
       },
       async (ctx) => {
         const { id } = ctx.query;
-        const allowed = await canReadBudget({ subject: ctx.subject, id });
-        if (!allowed) {
+        const allowed: unknown = await canReadBudget({
+          subject: ctx.subject,
+          id,
+        });
+        if (allowed !== true) {
           throw usageError("FORBIDDEN", "This budget is not readable.");
         }
         return api.budget({ id });

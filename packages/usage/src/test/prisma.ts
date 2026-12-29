@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import Database from "better-sqlite3";
 import { prismaAdapter } from "../adapters/prisma";
+import type { UsageProvider } from "../adapters/provider";
 import { AgentUsage, type AgentUsageClient } from "../fuma-db";
 
 const execFileAsync = promisify(execFile);
@@ -17,9 +18,6 @@ const require = createRequire(import.meta.url);
 const GENERATED_DIR = join(import.meta.dirname, "../../.vitest/generated");
 // eslint-disable-next-line turbo/no-undeclared-env-vars -- Vitest assigns the worker id after Turbo starts the test.
 const worker = process.env.VITEST_POOL_ID ?? "local";
-const SCHEMA_DIR = join(GENERATED_DIR, "prisma", worker);
-const SCHEMA_PATH = join(SCHEMA_DIR, "schema.prisma");
-const CLIENT_DIR = join(SCHEMA_DIR, "client");
 
 type PrismaClientLike = {
   $disconnect: () => Promise<void>;
@@ -43,9 +41,9 @@ function fileUrl(file: string): string {
   return `file:${file.replaceAll("\\", "/")}`;
 }
 
-function prismaSchema(): string {
+function prismaSchema(provider: UsageProvider): string {
   const models = AgentUsage.client(
-    prismaAdapter({ prisma: undefined, provider: "sqlite" }),
+    prismaAdapter({ prisma: undefined, provider }),
   ).generateSchema("latest").code;
   return `generator client {
   provider = "prisma-client"
@@ -53,33 +51,42 @@ function prismaSchema(): string {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "${provider}"
 }
 
 ${models}
 `;
 }
 
-async function runPrisma(args: string[]): Promise<string> {
+async function runPrisma(
+  cwd: string,
+  url: string,
+  args: string[],
+): Promise<string> {
   const { stdout } = await execFileAsync(
     process.execPath,
     [prismaCli(), ...args],
     {
-      cwd: SCHEMA_DIR,
-      env: { ...process.env, DATABASE_URL: "file:./usage.db" },
+      cwd,
+      env: { ...process.env, DATABASE_URL: url },
     },
   );
   return stdout;
 }
 
-/** Generate the Prisma client and the SQLite DDL once per process. */
-function preparePrisma(): Promise<{ prisma: PrismaModule; sql: string }> {
-  prepared ??= (async () => {
-    mkdirSync(SCHEMA_DIR, { recursive: true });
-    writeFileSync(SCHEMA_PATH, prismaSchema());
-    writeFileSync(
-      join(SCHEMA_DIR, "prisma.config.ts"),
-      `import { defineConfig } from "prisma/config";
+/** Generate a client and DDL without opening a database connection. */
+export async function preparePrisma(
+  provider: UsageProvider,
+): Promise<{ prisma: PrismaModule; sql: string }> {
+  const dir = join(GENERATED_DIR, "prisma", provider, worker);
+  const schema = join(dir, "schema.prisma");
+  const url =
+    provider === "sqlite" ? "file:./usage.db" : "postgresql://localhost/unused";
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(schema, prismaSchema(provider));
+  writeFileSync(
+    join(dir, "prisma.config.ts"),
+    `import { defineConfig } from "prisma/config";
 
 export default defineConfig({
   schema: "./schema.prisma",
@@ -88,40 +95,39 @@ export default defineConfig({
   },
 });
 `,
-    );
-    await runPrisma(["generate", "--schema", SCHEMA_PATH]);
-    const diff = await runPrisma([
-      "migrate",
-      "diff",
-      "--from-empty",
-      "--to-schema",
-      SCHEMA_PATH,
-      "--script",
-    ]);
-    const sqlStart = diff.indexOf("--");
-    if (sqlStart === -1) {
-      throw new Error("Prisma did not write SQLite DDL.");
-    }
-    const sql = diff.slice(sqlStart);
-    const clientEntry = ["client.ts", "client.js", "index.js"]
-      .map((name) => join(CLIENT_DIR, name))
-      .find((file) => existsSync(file));
-    if (!clientEntry) {
-      throw new Error("Prisma did not write the generated client.");
-    }
-    return {
-      prisma: (await import(pathToFileURL(clientEntry).href)) as PrismaModule,
-      sql,
-    };
-  })();
-  return prepared;
+  );
+  await runPrisma(dir, url, ["generate", "--schema", schema]);
+  const diff = await runPrisma(dir, url, [
+    "migrate",
+    "diff",
+    "--from-empty",
+    "--to-schema",
+    schema,
+    "--script",
+  ]);
+  const sqlStart = diff.indexOf("--");
+  if (sqlStart === -1) {
+    throw new Error(`Prisma did not write ${provider} DDL.`);
+  }
+  const sql = diff.slice(sqlStart);
+  const clientEntry = ["client.ts", "client.js", "index.js"]
+    .map((name) => join(dir, "client", name))
+    .find((file) => existsSync(file));
+  if (!clientEntry) {
+    throw new Error("Prisma did not write the generated client.");
+  }
+  return {
+    prisma: (await import(pathToFileURL(clientEntry).href)) as PrismaModule,
+    sql,
+  };
 }
 
 async function openSqlite(migrated: boolean): Promise<{
   client: AgentUsageClient;
   close: () => Promise<void>;
 }> {
-  const { prisma: prismaModule, sql } = await preparePrisma();
+  prepared ??= preparePrisma("sqlite");
+  const { prisma: prismaModule, sql } = await prepared;
   const { PrismaBetterSqlite3 } =
     (await import("@prisma/adapter-better-sqlite3")) as SqliteAdapterModule;
   const file = join(tmpdir(), `dimah-agent-usage-${randomUUID()}.db`);

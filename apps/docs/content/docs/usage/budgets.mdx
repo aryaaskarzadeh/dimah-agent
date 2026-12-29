@@ -45,8 +45,11 @@ to deny all HTTP reads.
 const { released, kept } = await agents.usage.releaseExpired();
 ```
 
-Run this from a recurring server job. The result counts expired holds processed
-by the job. Set both timeouts in [`usage()`](/docs/usage).
+Run this from a recurring server job. Each call processes expired holds in
+batches and counts only the holds it closed. Set both timeouts in
+[`usage()`](/docs/usage). The pending deadline starts at reservation. The
+liable deadline replaces it just before the provider call. Changing the
+configuration leaves existing deadlines in place.
 
 | Option         | Default    | Result at cleanup                             |
 | -------------- | ---------- | --------------------------------------------- |

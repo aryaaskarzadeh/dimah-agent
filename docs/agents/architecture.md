@@ -70,12 +70,14 @@ export const agents = dimahAgent({
       toCredits({ usage }) {
         return (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0) * 4;
       },
+      canReadBudget: ({ subject, id }) => id === monthBudget(subject.id),
     }),
   ],
 });
 
-// app/api/agent/[agent]/route.ts
+// app/api/agent/[...path]/route.ts
 export const POST = agents.handler;
+export const GET = agents.handler;
 ```
 
 - `handler(request) → Response`. better-call routes `POST {basePath}/:agent`. `basePath` defaults to `/api/agent`. The body must be `application/json` and at most `maxRequestBodySize` bytes (default 1 MiB). The endpoint sets `disableBody` and the handler reads the body itself. Messages are checked with the AI SDK `validateUIMessages`. The response is the AI SDK UI message stream, or a JSON error before any stream byte.
@@ -154,7 +156,17 @@ Settled rules.
 - HTTP: `SUBJECT_REQUIRED` 401, `AGENT_UNKNOWN` 404, `ROUTE_NOT_FOUND` 404, `MESSAGE_ID_REQUIRED` 400, `INVALID_BODY` 400, `REQUEST_TOO_LARGE` 413, `UNSUPPORTED_MEDIA_TYPE` 415, `QUOTA_EXCEEDED` 402, `TURN_IN_PROGRESS` 409, `TURN_SETTLED` 409, `STORE_UNAVAILABLE` 503.
 - The first database is Postgres. SQLite uses the same conditional increment; tests cover both through Drizzle and Kysely. An in-memory ledger exists for tests of the race. Do not promise MySQL until that increment is correct there.
 
-`releaseExpired` releases holds that are still pending: the provider was never called. The app runs it from a cron. It is a usage method, not a server method.
+The app schedules `agents.usage.releaseExpired()`. It refunds expired pending holds and settles expired liable holds at the reserved amount. Each attempt stores its own deadline when it enters a state.
+
+### Usage schema
+
+The first release targets schema `1.0.0`. Keep the schema version independent of the npm version. Test future migrations with open holds and settled retries.
+
+- Use the `dimah_agent_usage_` prefix for SQL tables, constraints and indexes. Credit columns end in `_credits` and use `bigint`. All credit amounts exposed to the app, including aggregate balances, must fit a nonnegative JavaScript safe integer.
+- The hold ID is the server's per-attempt ID. The unique index on subject, agent, message and `active` allows one open hold (`TRUE`) and any number of closed attempts (`NULL`). Acquire the key before checking settled history. Clear it atomically with settlement or release.
+- Store the amount once on the hold. Each link references both parents and records the budget limit at admission. Check the link count against `budget_count` before changing any balances. Acquire budget locks in the same order during reservation and settlement.
+- A new quote can change a budget's limit. It cannot change an earlier hold's recorded limit. Missing token counts stay null, and `close_reason` distinguishes a provider report, a pre-provider release and expiry.
+- Budget IDs are global to a ledger. The app scopes them to a tenant and time window as needed. Usage keys are nonblank, well-formed Unicode strings of up to 255 UTF-16 code units without NUL. Keep the original value across adapters.
 
 ## Build
 

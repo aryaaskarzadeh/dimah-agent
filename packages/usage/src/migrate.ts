@@ -11,7 +11,7 @@ export async function migrate(client: AgentUsageClient): Promise<void> {
   if (version === USAGE_SCHEMA_VERSION) return;
   if (version !== undefined) {
     throw new Error(
-      `The database is at usage schema ${version}, which this package does not upgrade. Create schema ${USAGE_SCHEMA_VERSION} on a new database.`,
+      `Expected usage schema ${USAGE_SCHEMA_VERSION}, found ${version}.`,
     );
   }
   const migration = await migrator.migrateToLatest();

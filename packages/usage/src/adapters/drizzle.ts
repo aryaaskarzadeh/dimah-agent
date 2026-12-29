@@ -1,10 +1,13 @@
 import type { FumaDBAdapter } from "fumadb/adapters";
 import {
   drizzleAdapter as createDrizzleAdapter,
-  type DrizzleConfig,
+  type DrizzleConfig as FumaDrizzleConfig,
 } from "fumadb/adapters/drizzle";
+import { assertProvider, type UsageProvider } from "./provider";
 
-export type { DrizzleConfig };
+export type DrizzleConfig = Omit<FumaDrizzleConfig, "provider"> & {
+  provider: UsageProvider;
+};
 
 interface SyncSqlite {
   exec(sql: string): void;
@@ -27,6 +30,7 @@ function enqueue<T>(client: SyncSqlite, run: () => Promise<T>): Promise<T> {
 
 /** Pass a Drizzle instance with the generated usage relations. */
 export function drizzleAdapter(options: DrizzleConfig): FumaDBAdapter {
+  assertProvider(options.provider);
   const adapter = createDrizzleAdapter(options);
   const client = (options.db as { $client?: SyncSqlite } | undefined)?.$client;
   if (

@@ -11,6 +11,7 @@ import {
 } from "../store/credits";
 import { createFumaLedger } from "../store/fuma-ledger";
 import type { AgentUsageClient } from "../fuma-db";
+import { assertTurnIds, isUsageId } from "../schema/identifiers";
 import type {
   BudgetSnapshot,
   TurnKey,
@@ -22,30 +23,32 @@ import { usageEndpoints } from "./endpoints";
 const DEFAULT_PENDING_TTL_MS = 15 * 60 * 1000;
 const DEFAULT_LIABLE_TTL_MS = 60 * 60 * 1000;
 
-export interface UsageOptions<Subject extends AgentSubject = AgentSubject> {
-  client?: AgentUsageClient;
-  /** Test ledger. Production passes `client`. */
-  ledger?: UsageLedger;
-  toCredits: (input: {
-    agent: string;
-    subject: Subject;
-    usage: SettleContext<Subject>["usage"];
-  }) => number | Promise<number>;
-  quote: (input: {
-    agent: string;
-    subject: Subject;
-  }) => UsageQuote | Promise<UsageQuote>;
-  pendingTtlMs?: number;
-  liableTtlMs?: number;
-  /**
-   * Who may read a budget over HTTP. The in-process `budget()` call does not
-   * use this check.
-   */
-  canReadBudget: (input: {
-    subject: Subject;
-    id: string;
-  }) => boolean | Promise<boolean>;
-}
+type UsageStore =
+  | { client: AgentUsageClient; ledger?: never }
+  | { client?: never; ledger: UsageLedger };
+
+export type UsageOptions<Subject extends AgentSubject = AgentSubject> =
+  UsageStore & {
+    toCredits: (input: {
+      agent: string;
+      subject: Subject;
+      usage: SettleContext<Subject>["usage"];
+    }) => number | Promise<number>;
+    quote: (input: {
+      agent: string;
+      subject: Subject;
+    }) => UsageQuote | Promise<UsageQuote>;
+    pendingTtlMs?: number;
+    liableTtlMs?: number;
+    /**
+     * Who may read a budget over HTTP. The in-process `budget()` call does not
+     * use this check.
+     */
+    canReadBudget: (input: {
+      subject: Subject;
+      id: string;
+    }) => boolean | Promise<boolean>;
+  };
 
 export interface UsageApi {
   budget: (input: { id: string }) => Promise<BudgetSnapshot>;
@@ -77,19 +80,22 @@ export function usage<Subject extends AgentSubject = AgentSubject>(
       );
     }
   }
-  const ledger =
-    options.ledger ??
-    (options.client
-      ? createFumaLedger(options.client, liableTtlMs)
-      : undefined);
-  if (!ledger) {
-    throw new Error("usage() needs a FumaDB client or a ledger.");
+  if (Boolean(options.client) === Boolean(options.ledger)) {
+    throw new Error("usage() needs exactly one of client or ledger.");
   }
+  const ledger = options.ledger ?? createFumaLedger(options.client);
 
-  const api = {
-    budget: ({ id }: { id: string }) => ledger.budget(id),
-    releaseExpired: ({ now }: { now?: Date } = {}) =>
-      ledger.releaseExpired(now ?? new Date(), liableTtlMs),
+  const api: UsageApi = {
+    async budget({ id }) {
+      if (!isUsageId(id)) throw new RangeError("Invalid budget id.");
+      return ledger.budget(id);
+    },
+    async releaseExpired({ now = new Date() } = {}) {
+      if (!Number.isFinite(now.getTime())) {
+        throw new RangeError("Invalid cleanup date.");
+      }
+      return ledger.releaseExpired(new Date(now));
+    },
   };
 
   return {
@@ -104,11 +110,13 @@ export function usage<Subject extends AgentSubject = AgentSubject>(
     ),
     hooks: {
       async admit(ctx) {
-        const quote = await options.quote({
-          agent: ctx.agent,
-          subject: ctx.subject,
-        });
-        assertQuote(quote);
+        assertTurnIds(ctx);
+        const quote = validateQuote(
+          await options.quote({
+            agent: ctx.agent,
+            subject: ctx.subject,
+          }),
+        );
         await ledger.admit({
           ...reservation(ctx),
           trigger: ctx.trigger,
@@ -118,9 +126,16 @@ export function usage<Subject extends AgentSubject = AgentSubject>(
         });
       },
       async beforeProvider(ctx) {
-        await ledger.markLiable(reservation(ctx));
+        await ledger.markLiable(reservation(ctx), liableTtlMs);
       },
       async settle(ctx) {
+        const { inputTokens, outputTokens } = ctx.usage;
+        if (inputTokens !== undefined) {
+          assertCredits(inputTokens, "inputTokens");
+        }
+        if (outputTokens !== undefined) {
+          assertCredits(outputTokens, "outputTokens");
+        }
         const credits = assertCredits(
           await options.toCredits({
             agent: ctx.agent,
@@ -132,8 +147,8 @@ export function usage<Subject extends AgentSubject = AgentSubject>(
         await ledger.settle({
           ...reservation(ctx),
           credits,
-          inputTokens: ctx.usage.inputTokens ?? 0,
-          outputTokens: ctx.usage.outputTokens ?? 0,
+          inputTokens,
+          outputTokens,
         });
       },
       async release(ctx) {
@@ -155,23 +170,27 @@ function reservation(ctx: TurnContext): TurnKey {
   };
 }
 
-function assertQuote(quote: UsageQuote): void {
-  assertCredits(quote.hold, "hold");
-  if (quote.hold === 0) {
+/** Snapshot validated values before the ledger awaits any store operation. */
+function validateQuote(quote: UsageQuote): UsageQuote {
+  const hold = assertCredits(quote?.hold, "hold");
+  if (hold === 0) {
     throw usageError("QUOTE_INVALID", "hold must be greater than zero.");
   }
-  if (quote.budgets.length === 0) {
+  if (!Array.isArray(quote.budgets) || quote.budgets.length === 0) {
     throw usageError("QUOTE_INVALID", "A turn needs at least one budget.");
   }
   const seen = new Set<string>();
+  const budgets = [];
   for (const budget of quote.budgets) {
-    if (!budget.id) {
-      throw usageError("QUOTE_INVALID", "A budget id is required.");
+    const id = budget?.id;
+    if (!isUsageId(id)) {
+      throw usageError("QUOTE_INVALID", "A valid budget id is required.");
     }
-    if (seen.has(budget.id)) {
-      throw usageError("QUOTE_INVALID", `Duplicate budget id: ${budget.id}`);
+    if (seen.has(id)) {
+      throw usageError("QUOTE_INVALID", "Budget ids must be unique.");
     }
-    seen.add(budget.id);
-    assertCredits(budget.limit, "limit");
+    seen.add(id);
+    budgets.push({ id, limit: assertCredits(budget.limit, "limit") });
   }
+  return { hold, budgets };
 }

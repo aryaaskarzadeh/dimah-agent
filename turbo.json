@@ -32,6 +32,7 @@
       "inputs": ["$TURBO_DEFAULT$", "../../tooling/typescript-config/**"]
     },
     "test": {
+      "env": ["DIMAH_AGENT_TEST_POSTGRES_URL"],
       "dependsOn": ["^build"],
       "inputs": [
         "$TURBO_DEFAULT$",

@@ -11,7 +11,7 @@ export type TurnTrigger = "submit-message" | "regenerate-message" | "generate";
 /** Shared by every plugin hook for one turn. */
 export interface TurnContext<Subject extends AgentSubject = AgentSubject> {
   /** Unique to this attempt, even when the caller retries the same message. */
-  readonly attemptId?: string;
+  readonly attemptId: string;
   subject: Subject;
   agent: string;
   userMessageId: string;

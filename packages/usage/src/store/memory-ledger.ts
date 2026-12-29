@@ -1,4 +1,4 @@
-import { usageError } from "./credits";
+import { asNumber, usageError } from "./credits";
 import { turnKey, type TurnKey, type UsageLedger } from "./ledger";
 
 interface BudgetRow {
@@ -7,11 +7,11 @@ interface BudgetRow {
 }
 
 interface HoldRow {
-  id?: string;
+  id: string;
   reserved: number;
   budgets: BudgetRow[];
   expiresAt: number;
-  liableAt?: number;
+  liable: boolean;
 }
 
 /**
@@ -25,9 +25,7 @@ export function createMemoryLedger(): UsageLedger {
 
   function openHold(input: TurnKey) {
     const hold = holds.get(turnKey(input));
-    return input.holdId === undefined || hold?.id === input.holdId
-      ? hold
-      : undefined;
+    return hold?.id === input.holdId ? hold : undefined;
   }
 
   function refund(key: string, hold: HoldRow) {
@@ -65,38 +63,37 @@ export function createMemoryLedger(): UsageLedger {
         id: input.holdId,
         reserved: hold,
         budgets: rows,
+        liable: false,
         expiresAt: input.now.getTime() + input.pendingTtlMs,
       });
     },
 
-    async markLiable(input) {
+    async markLiable(input, liableTtlMs) {
       const hold = openHold(input);
-      if (
-        !hold ||
-        hold.liableAt !== undefined ||
-        hold.expiresAt <= Date.now()
-      ) {
+      const now = Date.now();
+      if (!hold || hold.liable || hold.expiresAt <= now) {
         throw usageError("STORE_UNAVAILABLE", "The hold is not pending.");
       }
-      hold.liableAt = Date.now();
+      hold.liable = true;
+      hold.expiresAt = now + liableTtlMs;
     },
 
     async settle(input) {
       const hold = openHold(input);
-      if (!hold) return;
+      if (!hold?.liable) return;
       const key = turnKey(input);
-      for (const row of hold.budgets) {
-        row.used = row.used - hold.reserved + input.credits;
-      }
+      const updates = hold.budgets.map((row) => ({
+        row,
+        used: asNumber(row.used - hold.reserved + input.credits),
+      }));
+      for (const { row, used } of updates) row.used = used;
       settled.add(key);
       holds.delete(key);
     },
 
     async release(input) {
       const hold = openHold(input);
-      if (hold && (hold.liableAt === undefined || input.holdId !== undefined)) {
-        refund(turnKey(input), hold);
-      }
+      if (hold) refund(turnKey(input), hold);
     },
 
     async abandon() {
@@ -108,16 +105,15 @@ export function createMemoryLedger(): UsageLedger {
       return { id, used, limit, remaining: Math.max(0, limit - used) };
     },
 
-    async releaseExpired(now, liableTtlMs) {
+    async releaseExpired(now) {
       let released = 0;
       let kept = 0;
       for (const [key, hold] of holds) {
-        if (hold.liableAt === undefined) {
-          if (hold.expiresAt <= now.getTime()) {
-            refund(key, hold);
-            released += 1;
-          }
-        } else if (hold.liableAt + liableTtlMs <= now.getTime()) {
+        if (hold.expiresAt > now.getTime()) continue;
+        if (!hold.liable) {
+          refund(key, hold);
+          released += 1;
+        } else {
           settled.add(key);
           holds.delete(key);
           kept += 1;

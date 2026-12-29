@@ -3,10 +3,11 @@ import {
   text,
   customType,
   integer,
-  index,
   uniqueIndex,
+  index,
+  foreignKey,
 } from "drizzle-orm/sqlite-core";
-import { sql, defineRelations } from "drizzle-orm";
+import { defineRelations } from "drizzle-orm";
 
 const customBigInt = customType<{
   data: bigint;
@@ -23,68 +24,75 @@ const customBigInt = customType<{
   },
 });
 
-export const usageBudget = sqliteTable("usage_budget", {
+export const usageBudget = sqliteTable("dimah_agent_usage_budget", {
   id: text("id", { length: 255 }).primaryKey().notNull(),
-  used: customBigInt("used").notNull(),
+  usedCredits: customBigInt("used_credits").notNull(),
   limitCredits: customBigInt("limit_credits").notNull(),
 });
 
 export const usageHold = sqliteTable(
-  "usage_hold",
+  "dimah_agent_usage_hold",
   {
-    id: text("id", { length: 255 }).primaryKey().notNull(),
+    id: text("id", { length: 36 }).primaryKey().notNull(),
     subjectId: text("subject_id", { length: 255 }).notNull(),
     agent: text("agent", { length: 255 }).notNull(),
     userMessageId: text("user_message_id", { length: 255 }).notNull(),
-    trigger: text("trigger", { length: 32 }).notNull(),
+    trigger: text("turn_trigger", { length: 32 }).notNull(),
     status: text("status", { length: 16 }).notNull(),
-    reserved: customBigInt("reserved").notNull(),
-    settled: customBigInt("settled"),
+    active: integer("active", { mode: "boolean" }),
+    reservedCredits: customBigInt("reserved_credits").notNull(),
+    budgetCount: integer("budget_count").notNull(),
+    settledCredits: customBigInt("settled_credits"),
     inputTokens: customBigInt("input_tokens"),
     outputTokens: customBigInt("output_tokens"),
-    createdAt: integer("created_at", { mode: "timestamp_ms" })
-      .notNull()
-      .default(sql`(cast((julianday('now') - 2440587.5)*86400000 as integer))`),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    liableAt: integer("liable_at", { mode: "timestamp_ms" }),
+    closedAt: integer("closed_at", { mode: "timestamp_ms" }),
+    closeReason: text("close_reason", { length: 16 }),
   },
   (table) => [
-    index("usage_hold_turn_idx").on(
+    uniqueIndex("dimah_agent_usage_hold_turn_uk").on(
       table.subjectId,
       table.agent,
       table.userMessageId,
+      table.active,
     ),
-    index("usage_hold_expiry_idx").on(table.status, table.expiresAt),
+    index("dimah_agent_usage_hold_expiry_idx").on(
+      table.status,
+      table.expiresAt,
+    ),
   ],
 );
 
 export const usageHoldBudget = sqliteTable(
-  "usage_hold_budget",
+  "dimah_agent_usage_hold_budget",
   {
-    id: text("id", { length: 255 }).primaryKey().notNull(),
-    holdId: text("hold_id", { length: 255 }).notNull(),
+    id: text("id", { length: 36 }).primaryKey().notNull(),
+    holdId: text("hold_id", { length: 36 }).notNull(),
     budgetId: text("budget_id", { length: 255 }).notNull(),
-    reserved: customBigInt("reserved").notNull(),
+    limitCredits: customBigInt("limit_credits").notNull(),
   },
   (table) => [
-    uniqueIndex("usage_hold_budget_uk").on(table.holdId, table.budgetId),
-  ],
-);
-
-export const usageTurnLock = sqliteTable(
-  "usage_turn_lock",
-  {
-    id: text("id", { length: 255 }).primaryKey().notNull(),
-    subjectId: text("subject_id", { length: 255 }).notNull(),
-    agent: text("agent", { length: 255 }).notNull(),
-    userMessageId: text("user_message_id", { length: 255 }).notNull(),
-    holdId: text("hold_id", { length: 255 }).notNull(),
-  },
-  (table) => [
-    uniqueIndex("usage_turn_lock_uk").on(
-      table.subjectId,
-      table.agent,
-      table.userMessageId,
+    foreignKey({
+      columns: [table.holdId],
+      foreignColumns: [usageHold.id],
+      name: "dimah_agent_usage_hold_budget_hold_id_fkey",
+    })
+      .onUpdate("restrict")
+      .onDelete("restrict"),
+    foreignKey({
+      columns: [table.budgetId],
+      foreignColumns: [usageBudget.id],
+      name: "dimah_agent_usage_hold_budget_budget_id_fkey",
+    })
+      .onUpdate("restrict")
+      .onDelete("restrict"),
+    uniqueIndex("dimah_agent_usage_hold_budget_uk").on(
+      table.holdId,
+      table.budgetId,
     ),
+    index("dimah_agent_usage_hold_budget_by_budget_idx").on(table.budgetId),
   ],
 );
 
@@ -96,10 +104,35 @@ export const private_dimah_agent_usage_settings = sqliteTable(
   },
 );
 
-export const relations = defineRelations({
-  usageBudget,
-  usageHold,
-  usageHoldBudget,
-  usageTurnLock,
-  private_dimah_agent_usage_settings,
-});
+export const relations = defineRelations(
+  {
+    usageBudget,
+    usageHold,
+    usageHoldBudget,
+    private_dimah_agent_usage_settings,
+  },
+  (r) => ({
+    usageBudget: {
+      holdBudgets: r.many.usageHoldBudget({
+        alias: "usageHoldBudget_usageBudget",
+      }),
+    },
+    usageHold: {
+      holdBudgets: r.many.usageHoldBudget({
+        alias: "usageHoldBudget_usageHold",
+      }),
+    },
+    usageHoldBudget: {
+      hold: r.one.usageHold({
+        from: r.usageHoldBudget.holdId,
+        to: r.usageHold.id,
+        alias: "usageHoldBudget_usageHold",
+      }),
+      budget: r.one.usageBudget({
+        from: r.usageHoldBudget.budgetId,
+        to: r.usageBudget.id,
+        alias: "usageHoldBudget_usageBudget",
+      }),
+    },
+  }),
+);
