@@ -88,7 +88,9 @@ export function dimahAgent<
 }
 
 function normalizeBasePath(basePath: string): string {
-  const path = basePath.replace(/\/+$/, "");
+  let end = basePath.length;
+  while (end > 0 && basePath[end - 1] === "/") end--;
+  const path = basePath.slice(0, end);
   if (
     !path.startsWith("/") ||
     path.includes("//") ||

@@ -86,6 +86,20 @@ describe("dimahAgent handler", () => {
     ]);
   });
 
+  it("trims trailing slashes while rejecting empty or ambiguous base paths", () => {
+    const create = (basePath: string) =>
+      dimahAgent({
+        basePath,
+        resolveSubject: () => ({ id: "arya" }),
+        agents: { support: { model: textModel("hi") } },
+      });
+    expect(create("/chat///").routes).toEqual([
+      { method: "POST", path: "/chat/:agent" },
+    ]);
+    expect(() => create("///")).toThrow(/basePath/);
+    expect(() => create("/chat//internal")).toThrow(/basePath/);
+  });
+
   it("mounts a plugin endpoint under the plugin id", async () => {
     const agents = dimahAgent({
       resolveSubject: () => ({ id: "arya" }),
