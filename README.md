@@ -4,10 +4,14 @@ The server backend for named agents. A chat sends messages to `/api/agent/suppor
 Your server chooses the model, filters tools for the caller, and decides whether
 the turn starts. The AI SDK handles generation and streaming.
 
-[Quickstart](https://agent.dimah.dev/docs/quickstart) · [Documentation](https://agent.dimah.dev/docs) · [Next.js example](examples/with-nextjs)
+[![CI](https://github.com/dimah-kz/dimah-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dimah-kz/dimah-agent/actions/workflows/ci.yml)
+
+[Quickstart](apps/docs/content/docs/quickstart.mdx) · [Documentation](apps/docs/content/docs) · [Next.js example](examples/with-nextjs) · [Discussions](https://github.com/dimah-kz/dimah-agent/discussions)
+
+To try the project before the first npm release, run the [local example](examples/with-nextjs). Once the packages are published, install the server with the AI SDK.
 
 ```bash
-npm i @dimah-agent/server ai
+npm i @dimah-agent/server ai@^7.1.15
 ```
 
 ```ts
@@ -46,6 +50,6 @@ pnpm lint
 pnpm test
 ```
 
-See the [architecture](docs/agents/architecture.md) before extending the packages.
+See the [contributing guide](CONTRIBUTING.md) and [architecture](docs/agents/architecture.md) before extending the packages. Report security issues [privately](SECURITY.md).
 
 [MIT license](LICENSE)

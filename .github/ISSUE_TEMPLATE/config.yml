@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security issue privately
+    url: https://github.com/dimah-kz/dimah-agent/security/advisories/new
+    about: Use a private report for vulnerabilities, sensitive logs or access-control issues.
+  - name: Ask a question
+    url: https://github.com/dimah-kz/dimah-agent/discussions
+    about: Get help with setup, pricing callbacks and integrations.

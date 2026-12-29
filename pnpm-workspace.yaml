@@ -57,6 +57,10 @@ update:
 # driver and dropped that package.
 overrides:
   "@prisma/adapter-better-sqlite3>better-sqlite3": 13.2.0
+  # Prisma 7 pins these transitive dependencies. Retire each override when
+  # the upstream pin moves past the affected releases.
+  "effect@3.20.0": 3.22.1
+  "mysql2@3.24.4": 3.25.0
 
 allowBuilds:
   "@prisma/engines": true

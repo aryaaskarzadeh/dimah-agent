@@ -1,0 +1,16 @@
+name: Feature request
+description: Describe a use case for named agents.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the gap in your current app, AI SDK or usage plugin integration.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Include a small API example or the workaround you use today.

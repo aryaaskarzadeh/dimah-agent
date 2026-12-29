@@ -4,7 +4,7 @@
 
 `main` is the only release line. Feature work branches from `main` and merges back. `scripts/tegami.mts` picks the line from `RELEASE_BRANCH`, then `GITHUB_BASE_REF`, then `GITHUB_REF_NAME`, and refuses to version or publish on a branch missing from `lines`.
 
-Nothing is published yet. The publish workflow is added with the first release, named `publish.yml`, because `trustedPublish` in `scripts/tegami.mts` points at that filename. Do not invent a second workflow name.
+The [Publish workflow](../../.github/workflows/publish.yml) separates versioning from publishing. Keep the filename `publish.yml` in sync with npm trusted publishing and `scripts/tegami.mts`.
 
 Prose: [changelog.md](./changelog.md). Do not edit `.tegami/publish-lock.yaml` or package `CHANGELOG.md` files.
 
@@ -44,4 +44,21 @@ For schema changes, run `pnpm --filter @dimah-agent/example-with-nextjs db:gener
 
 CI runs the connection pool tests on PostgreSQL 18. To include them locally, set `DIMAH_AGENT_TEST_POSTGRES_URL` to a disposable database before running `pnpm test`. The test role needs permission to create schemas. Each test creates and removes its own schema.
 
-After changelogs merge to `main`, `pnpm tegami ci` writes the lock, opens the version pull request, and publish runs from the workflow added with the first release.
+## Prepare a release
+
+After a successful push CI run at the tip of `main`, Publish runs `pnpm tegami version` for pending entries. Tegami opens or updates the branch `tegami-version-packages-main`. Allow Actions to create pull requests and keep the default workflow token read-only. Approve the bot's CI run if GitHub requests it.
+
+Review both manifests, the exact server peer version, the generated changelogs and `.tegami/publish-lock.yaml`. Merge the version PR after checks pass. Merging does not publish to npm.
+
+## First npm setup
+
+Do this only when ready to create public packages. Use an npm account with publish access to the `@dimah-agent` scope and a current npm CLI with `npm trust`. In a clean checkout of the versioned commit, run `npm whoami` and `pnpm tegami npm pretrust --dry-run` first.
+
+With explicit release authorization, run `pnpm tegami npm pretrust`. This publishes empty placeholders under the `temp` tag and registers trusted publishers. Verify both packages on npm against `dimah-kz/dimah-agent` and `publish.yml`. If Tegami updates the publish lock, include its generated changes in a reviewed PR. Never edit it manually. Follow [npm's trusted publishing guide](https://docs.npmjs.com/trusted-publishers/) for the first-publish deadline.
+
+## Publish a reviewed version
+
+1. Wait for successful push CI on the current `main` commit. Confirm that there are no pending changelogs.
+2. In [Actions → Publish](https://github.com/dimah-kz/dimah-agent/actions/workflows/publish.yml), choose `main`, enter the exact package version and leave dry run enabled. Verify the release plan and packed files.
+3. After release approval, run the same workflow with dry run disabled. Only this job uses the `npm` environment and OIDC. Keep the environment restricted to `main`. Do not add a long-lived npm token.
+4. Verify the two npm `latest` versions, the matching server peer dependency, provenance and the grouped `dimah-agent@<version>` GitHub release. If a partial publish fails, inspect the registry and rerun the same reviewed plan before preparing another version.

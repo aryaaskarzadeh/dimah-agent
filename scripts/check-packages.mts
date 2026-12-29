@@ -14,7 +14,8 @@ interface PackedLibrary {
     exports: Record<string, string | { types: string; default: string }>;
     dependencies: Record<string, string>;
     peerDependencies: Record<string, string>;
-    repository: { directory: string };
+    repository: { directory: string; url: string };
+    publishConfig?: { access?: string };
     private?: boolean;
   };
 }
@@ -30,12 +31,27 @@ const packages = JSON.parse(
 const server = packages.find((pkg) => pkg.name === "@dimah-agent/server");
 const usage = packages.find((pkg) => pkg.name === "@dimah-agent/usage");
 assert(server && usage, "Both libraries must be packed.");
+assert.equal(packages.length, 2);
 assert.equal(usage.version, server.version);
 assert.equal(usage.manifest.peerDependencies[server.name], server.version);
 
 for (const { name, files, manifest } of packages) {
   assert(!manifest.private, `${name} is private`);
+  assert.equal(manifest.publishConfig?.access, "public");
+  assert.equal(
+    manifest.repository.url.replace(/^git\+/, ""),
+    "https://github.com/dimah-kz/dimah-agent.git",
+  );
+  assert.equal(manifest.repository.directory, `packages/${name.split("/")[1]}`);
   const paths = new Set(files.map((file) => file.path));
+  for (const path of paths) {
+    assert(
+      /^(?:README\.md|LICENSE|CHANGELOG\.md|package\.json|dist\/[\w./-]+\.(?:js|js\.map|d\.ts|d\.ts\.map))$/.test(
+        path,
+      ),
+      `${name} contains an unexpected file: ${path}`,
+    );
+  }
   for (const file of ["README.md", "LICENSE", "package.json"]) {
     assert(paths.has(file), `${name} is missing ${file}`);
   }

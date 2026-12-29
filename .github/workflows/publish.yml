@@ -1,0 +1,133 @@
+name: Publish
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact version in both package manifests
+        type: string
+        required: true
+      dry_run:
+        description: Validate without publishing to npm
+        type: boolean
+        default: true
+        required: true
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_BRANCH: main
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  version:
+    name: Prepare version pull request
+    if: >-
+      github.repository == 'dimah-kz/dimah-agent' &&
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_sha == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        if: hashFiles('.tegami/*.md') != ''
+        with:
+          turbo-cache: "false"
+
+      - name: Open or update the version PR
+        if: hashFiles('.tegami/*.md') != ''
+        run: pnpm tegami version
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  validate:
+    name: Verify release
+    if: >-
+      github.repository == 'dimah-kz/dimah-agent' &&
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Require successful push CI for the selected main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          status=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA&per_page=1" --jq '.workflow_runs[0].conclusion')
+          test "$status" = success
+
+      - uses: ./.github/actions/setup
+        with:
+          turbo-cache: "false"
+
+      - name: Require a versioned release with no pending changes
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          test -s .tegami/publish-lock.yaml
+          if compgen -G '.tegami/*.md' >/dev/null; then
+            echo "::error::Merge the pending version PR before publishing."
+            exit 1
+          fi
+          test "$VERSION" != "0.0.0"
+          for package in server usage; do
+            test "$(jq -r .version "packages/$package/package.json")" = "$VERSION"
+          done
+      - run: pnpm check-packages
+      - run: pnpm tegami publish --dry-run
+
+  publish:
+    name: Publish to npm
+    needs: validate
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: npm
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          turbo-cache: "false"
+      - name: Publish the verified commit with npm trusted publishing
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          pnpm tegami publish

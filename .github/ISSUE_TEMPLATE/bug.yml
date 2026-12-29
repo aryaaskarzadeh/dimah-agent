@@ -1,0 +1,28 @@
+name: Bug report
+description: Report a reproducible problem with the server, ledger or docs.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Remove tokens, prompts, connection strings and personal data. Report security issues privately.
+  - type: input
+    id: versions
+    attributes:
+      label: Packages and versions
+      placeholder: "@dimah-agent/server, @dimah-agent/usage, ai, Node.js, database and adapter"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Include a small example and steps to reproduce it with a mock model.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and actual behavior
+      description: Include the error code and phase if available.
+    validations:
+      required: true
