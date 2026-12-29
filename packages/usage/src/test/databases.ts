@@ -37,7 +37,7 @@ async function pgliteKysely() {
   return { pg, db };
 }
 
-/** SQLite and PostgreSQL, through Kysely and through Drizzle. */
+/** SQLite through Kysely, Drizzle and Prisma. PGlite through Kysely and Drizzle. */
 export const testDatabases: readonly TestDatabaseFactory[] = [
   {
     name: "kysely + better-sqlite3",
@@ -161,12 +161,3 @@ export const testDatabases: readonly TestDatabaseFactory[] = [
     createUnmigrated: createUnmigratedPrismaSqliteDatabase,
   },
 ];
-
-/** Default Postgres database for a single-client test. */
-export async function openUsageDatabase(): Promise<TestDatabase> {
-  const factory = testDatabases.find(
-    (database) => database.name === "kysely + pglite",
-  );
-  if (!factory) throw new Error("The Postgres test database is missing.");
-  return factory.create();
-}

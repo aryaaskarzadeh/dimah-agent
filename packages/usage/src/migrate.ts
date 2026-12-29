@@ -6,17 +6,14 @@ import { USAGE_SCHEMA_VERSION, type AgentUsageClient } from "./fuma-db";
  * with `runCli` and apply it with that ORM.
  */
 export async function migrate(client: AgentUsageClient): Promise<void> {
-  let version: string | undefined;
-  try {
-    version = await client.version();
-  } catch {
-    version = undefined;
-  }
+  const migrator = client.createMigrator();
+  const version = await migrator.getVersion();
   if (version === USAGE_SCHEMA_VERSION) return;
   if (version !== undefined) {
     throw new Error(
       `The database is at usage schema ${version}, which this package does not upgrade. Create schema ${USAGE_SCHEMA_VERSION} on a new database.`,
     );
   }
-  await (await client.createMigrator().migrateToLatest()).execute();
+  const migration = await migrator.migrateToLatest();
+  await migration.execute();
 }

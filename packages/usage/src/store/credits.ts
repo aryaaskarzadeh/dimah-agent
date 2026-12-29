@@ -27,8 +27,13 @@ export function assertCredits(value: number, label: string): number {
 }
 
 export function asNumber(value: unknown): number {
-  if (typeof value === "bigint") return Number(value);
-  if (typeof value === "number") return value;
-  if (typeof value === "string" && value.length > 0) return Number(value);
-  return 0;
+  if (
+    typeof value === "bigint" ||
+    typeof value === "number" ||
+    (typeof value === "string" && /^\d+$/.test(value))
+  ) {
+    const credits = Number(value);
+    if (Number.isSafeInteger(credits) && credits >= 0) return credits;
+  }
+  throw usageError("STORE_UNAVAILABLE", "The stored credit amount is invalid.");
 }

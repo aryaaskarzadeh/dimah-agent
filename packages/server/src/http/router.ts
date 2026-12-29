@@ -1,8 +1,13 @@
-import { createEndpoint, createRouter, type Endpoint } from "better-call";
-import { asAgentError, type AgentDefinition } from "../turn/begin";
-import { agentError, errorResponse } from "../error";
+import {
+  APIError,
+  createEndpoint,
+  createRouter,
+  type Endpoint,
+} from "better-call";
+import type { AgentDefinition } from "../turn/begin";
+import { agentError, errorResponse, isAgentError } from "../error";
 import type { AgentPlugin, AgentSubject } from "../plugin/types";
-import { readCappedBody } from "./body";
+import { assertJsonContentType, readCappedBody } from "./body";
 import { AGENT_ROUTES } from "./routes";
 import { runTurn } from "./turn";
 
@@ -11,7 +16,7 @@ export function createAgentRouter<Subject extends AgentSubject>(options: {
   resolveSubject: (ctx: {
     request: Request;
   }) => Promise<Subject | null> | Subject | null;
-  agents: Record<string, AgentDefinition<Subject>>;
+  agents: ReadonlyMap<string, AgentDefinition<Subject>>;
   plugins: readonly AgentPlugin<Subject>[];
   pluginEndpoints: Record<string, Endpoint>;
   maxRequestBodySize: number;
@@ -36,7 +41,6 @@ export function createAgentRouter<Subject extends AgentSubject>(options: {
         resolveSubject: options.resolveSubject,
         agents: options.agents,
         plugins: options.plugins,
-        maxRequestBodySize: options.maxRequestBodySize,
       });
     },
   );
@@ -51,18 +55,22 @@ export function createAgentRouter<Subject extends AgentSubject>(options: {
         resolveSubject: options.resolveSubject,
       },
       onRequest: async (request) => {
-        if (request.method === "GET" || request.method === "DELETE") {
-          return request;
-        }
-        const text = await readCappedBody(request, options.maxRequestBodySize);
-        return new Request(request.url, {
-          method: request.method,
-          headers: request.headers,
-          body: text,
-          signal: request.signal,
-        });
+        if (request.method !== "POST") return request;
+        assertJsonContentType(request);
+        const body = await readCappedBody(request, options.maxRequestBodySize);
+        return new Request(request, { body });
       },
-      onError: (error) => errorResponse(asAgentError(error)),
+      onError(error) {
+        if (isAgentError(error)) return errorResponse(error);
+        if (error instanceof APIError && error.statusCode === 400) {
+          return errorResponse(
+            agentError("INVALID_BODY", "The request body or query is invalid."),
+          );
+        }
+        return errorResponse(
+          agentError("INTERNAL_ERROR", "The request failed."),
+        );
+      },
     },
   );
 

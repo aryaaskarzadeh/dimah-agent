@@ -16,7 +16,7 @@ function admit(
     userMessageId: messageId,
     trigger: "submit-message",
     quote,
-    now: new Date("2026-12-20T00:00:00Z"),
+    now: new Date(),
     pendingTtlMs: 60_000,
   });
 }

@@ -10,6 +10,8 @@ export type TurnTrigger = "submit-message" | "regenerate-message" | "generate";
 
 /** Shared by every plugin hook for one turn. */
 export interface TurnContext<Subject extends AgentSubject = AgentSubject> {
+  /** Unique to this attempt, even when the caller retries the same message. */
+  readonly attemptId?: string;
   subject: Subject;
   agent: string;
   userMessageId: string;
@@ -67,7 +69,7 @@ type PluginApi<Plugin> = Plugin extends {
   api: infer Api;
 }
   ? { [Key in Id]: Api }
-  : unknown;
+  : never;
 
 /** Methods contributed by the installed plugins, keyed by plugin id. */
 export type PluginApis<

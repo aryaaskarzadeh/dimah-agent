@@ -1,10 +1,5 @@
 import { usageError } from "./credits";
-import {
-  turnKey,
-  type BudgetSnapshot,
-  type TurnKey,
-  type UsageLedger,
-} from "./ledger";
+import { turnKey, type TurnKey, type UsageLedger } from "./ledger";
 
 interface BudgetRow {
   used: number;
@@ -12,173 +7,123 @@ interface BudgetRow {
 }
 
 interface HoldRow {
-  key: string;
-  status: "pending" | "liable" | "settled" | "released";
+  id?: string;
   reserved: number;
-  budgets: { id: string; reserved: number }[];
+  budgets: BudgetRow[];
   expiresAt: number;
   liableAt?: number;
 }
 
 /**
- * In-process ledger for tests and for an app that has not attached Postgres yet.
- * Concurrent admits are serialized, so two turns cannot spend the same remainder.
+ * Test ledger. Each operation runs synchronously through the last map update,
+ * so another turn cannot observe a partly applied reservation.
  */
 export function createMemoryLedger(): UsageLedger {
   const budgets = new Map<string, BudgetRow>();
   const holds = new Map<string, HoldRow>();
   const settled = new Set<string>();
-  let chain = Promise.resolve();
 
-  const locked = <T>(run: () => Promise<T> | T): Promise<T> => {
-    const next = chain.then(run, run);
-    chain = next.then(
-      () => undefined,
-      () => undefined,
-    );
-    return next;
-  };
+  function openHold(input: TurnKey) {
+    const hold = holds.get(turnKey(input));
+    return input.holdId === undefined || hold?.id === input.holdId
+      ? hold
+      : undefined;
+  }
+
+  function refund(key: string, hold: HoldRow) {
+    for (const budget of hold.budgets) budget.used -= hold.reserved;
+    holds.delete(key);
+  }
 
   return {
-    admit(input) {
-      return locked(() => {
-        const key = turnKey(input);
-        const open = holds.get(key);
-        if (open && (open.status === "pending" || open.status === "liable")) {
-          throw usageError("TURN_IN_PROGRESS", "This turn is already running.");
+    async admit(input) {
+      const key = turnKey(input);
+      if (holds.has(key)) {
+        throw usageError("TURN_IN_PROGRESS", "This turn is already running.");
+      }
+      if (input.trigger !== "regenerate-message" && settled.has(key)) {
+        throw usageError("TURN_SETTLED", "This turn already settled.");
+      }
+
+      const { hold, budgets: limits } = input.quote;
+      for (const { id, limit } of limits) {
+        if ((budgets.get(id)?.used ?? 0) > limit - hold) {
+          throw usageError(
+            "QUOTA_EXCEEDED",
+            "Not enough credit for this turn.",
+          );
         }
-        if (
-          (input.trigger === "submit-message" ||
-            input.trigger === "generate") &&
-          settled.has(key)
-        ) {
-          throw usageError("TURN_SETTLED", "This turn already settled.");
-        }
-        const ordered = [...input.quote.budgets].sort((a, b) =>
-          a.id.localeCompare(b.id),
-        );
-        for (const budget of ordered) {
-          const row = budgets.get(budget.id) ?? {
-            used: 0,
-            limit: budget.limit,
-          };
-          if (row.used + input.quote.hold > budget.limit) {
-            throw usageError(
-              "QUOTA_EXCEEDED",
-              "Not enough credit for this turn.",
-            );
-          }
-        }
-        const shares = [];
-        for (const budget of ordered) {
-          const row = budgets.get(budget.id) ?? {
-            used: 0,
-            limit: budget.limit,
-          };
-          row.used += input.quote.hold;
-          row.limit = budget.limit;
-          budgets.set(budget.id, row);
-          shares.push({ id: budget.id, reserved: input.quote.hold });
-        }
-        holds.set(key, {
-          key,
-          status: "pending",
-          reserved: input.quote.hold,
-          budgets: shares,
-          expiresAt: input.now.getTime() + input.pendingTtlMs,
-        });
+      }
+      const rows = limits.map(({ id, limit }) => {
+        const row = budgets.get(id) ?? { used: 0, limit };
+        row.used += hold;
+        row.limit = limit;
+        budgets.set(id, row);
+        return row;
+      });
+      holds.set(key, {
+        id: input.holdId,
+        reserved: hold,
+        budgets: rows,
+        expiresAt: input.now.getTime() + input.pendingTtlMs,
       });
     },
 
-    markLiable(input) {
-      return locked(() => {
-        const hold = requireOpen(holds, input);
-        hold.status = "liable";
-        hold.liableAt = Date.now();
-      });
+    async markLiable(input) {
+      const hold = openHold(input);
+      if (
+        !hold ||
+        hold.liableAt !== undefined ||
+        hold.expiresAt <= Date.now()
+      ) {
+        throw usageError("STORE_UNAVAILABLE", "The hold is not pending.");
+      }
+      hold.liableAt = Date.now();
     },
 
-    settle(input) {
-      return locked(() => {
-        const key = turnKey(input);
-        const hold = holds.get(key);
-        if (!hold || hold.status === "settled" || hold.status === "released")
-          return;
-        if (hold.status !== "liable" && hold.status !== "pending") return;
-        for (const share of hold.budgets) {
-          const row = budgets.get(share.id);
-          if (!row) continue;
-          row.used = row.used - share.reserved + input.credits;
-        }
-        hold.status = "settled";
-        settled.add(key);
-        holds.delete(key);
-      });
+    async settle(input) {
+      const hold = openHold(input);
+      if (!hold) return;
+      const key = turnKey(input);
+      for (const row of hold.budgets) {
+        row.used = row.used - hold.reserved + input.credits;
+      }
+      settled.add(key);
+      holds.delete(key);
     },
 
-    release(input) {
-      return locked(() => {
-        const key = turnKey(input);
-        const hold = holds.get(key);
-        if (!hold || hold.status !== "pending") return;
-        for (const share of hold.budgets) {
-          const row = budgets.get(share.id);
-          if (row) row.used -= share.reserved;
-        }
-        hold.status = "released";
-        holds.delete(key);
-      });
+    async release(input) {
+      const hold = openHold(input);
+      if (hold && (hold.liableAt === undefined || input.holdId !== undefined)) {
+        refund(turnKey(input), hold);
+      }
     },
 
-    abandon(input) {
-      return locked(() => {
-        const hold = holds.get(turnKey(input));
-        if (hold?.status === "liable") return;
-      });
+    async abandon() {
+      // Liable holds stay charged until settlement or expiry.
     },
 
-    budget(id) {
-      return locked(() => snapshot(id, budgets.get(id)));
+    async budget(id) {
+      const { used, limit } = budgets.get(id) ?? { used: 0, limit: 0 };
+      return { id, used, limit, remaining: Math.max(0, limit - used) };
     },
 
-    releaseExpired(now, liableTtlMs) {
-      return locked(() => {
-        let released = 0;
-        let kept = 0;
-        for (const hold of holds.values()) {
-          if (hold.status === "pending" && hold.expiresAt <= now.getTime()) {
-            for (const share of hold.budgets) {
-              const row = budgets.get(share.id);
-              if (row) row.used -= share.reserved;
-            }
-            holds.delete(hold.key);
+    async releaseExpired(now, liableTtlMs) {
+      let released = 0;
+      let kept = 0;
+      for (const [key, hold] of holds) {
+        if (hold.liableAt === undefined) {
+          if (hold.expiresAt <= now.getTime()) {
+            refund(key, hold);
             released += 1;
-          } else if (
-            hold.status === "liable" &&
-            (hold.liableAt ?? 0) + liableTtlMs <= now.getTime()
-          ) {
-            hold.status = "settled";
-            settled.add(hold.key);
-            holds.delete(hold.key);
-            kept += 1;
           }
+        } else if (hold.liableAt + liableTtlMs <= now.getTime()) {
+          settled.add(key);
+          holds.delete(key);
+          kept += 1;
         }
-        return { released, kept };
-      });
+      }
+      return { released, kept };
     },
   };
-}
-
-function requireOpen(holds: Map<string, HoldRow>, input: TurnKey): HoldRow {
-  const hold = holds.get(turnKey(input));
-  if (!hold || hold.status !== "pending") {
-    throw usageError("STORE_UNAVAILABLE", "The hold is not pending.");
-  }
-  return hold;
-}
-
-function snapshot(id: string, row: BudgetRow | undefined): BudgetSnapshot {
-  const used = row?.used ?? 0;
-  const limit = row?.limit ?? 0;
-  return { id, used, limit, remaining: Math.max(0, limit - used) };
 }

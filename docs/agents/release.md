@@ -32,9 +32,12 @@ The maintainer picks the bump. A breaking change is a `major` and is listed unde
 
 ```bash
 pnpm build
+pnpm check-packages
 pnpm check-types
 pnpm lint
 pnpm test
 ```
+
+`pnpm check-packages` builds both libraries, checks the manifests and file lists from `pnpm pack --dry-run`, and loads each JavaScript entry point. It also checks that the usage plugin requires the matching server version.
 
 After changelogs merge to `main`, `pnpm tegami ci` writes the lock, opens the version pull request, and publish runs from the workflow added with the first release.

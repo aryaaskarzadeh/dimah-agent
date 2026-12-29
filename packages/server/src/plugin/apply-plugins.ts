@@ -67,11 +67,18 @@ function collectEndpoints<Subject extends AgentSubject>(
         `Plugin "${plugin.id}" endpoint "${name}" needs a path under "${namespace}/".`,
       );
     }
-    const method = endpoint.options?.method;
-    const verb = Array.isArray(method) ? method[0] : method;
-    if (typeof verb !== "string") {
+    const verb = endpoint.options?.method;
+    if (
+      endpoint.options?.metadata?.agentEndpoint !== true ||
+      (verb !== "GET" && verb !== "POST")
+    ) {
       throw new TypeError(
-        `Plugin "${plugin.id}" endpoint "${name}" has no HTTP method.`,
+        `Plugin "${plugin.id}" endpoint "${name}" must use createAgentEndpoint.`,
+      );
+    }
+    if (verb === "POST" && path === namespace) {
+      throw new Error(
+        `Plugin route POST ${path} conflicts with the agent route.`,
       );
     }
     const route = `${verb} ${path}`;

@@ -12,14 +12,13 @@ import {
   type ToolSet,
   type UIMessage,
 } from "ai";
-import { agentError, isAgentError, type AgentError } from "../error";
 import type {
   AgentPlugin,
   AgentSubject,
   TurnContext,
   TurnTrigger,
 } from "../plugin/types";
-import { runHooks, runSettle } from "./hooks";
+import { finishHooks } from "./hooks";
 import { filterTools, wrapPrepareStep } from "./tools";
 
 export interface AgentDefinition<Subject extends AgentSubject = AgentSubject> {
@@ -48,17 +47,26 @@ export interface AgentPolicy {
   tools: readonly string[];
 }
 
-export interface BeginInput<Subject extends AgentSubject> {
+interface BeginInput<Subject extends AgentSubject> {
   subject: Subject;
   agentName: string;
   agent: AgentDefinition<Subject>;
   plugins: readonly AgentPlugin<Subject>[];
   userMessageId: string;
-  trigger: TurnTrigger;
-  request?: Request;
-  messages?: UIMessage[];
-  prompt?: string | ModelMessage[];
-  mode: "stream" | "generate";
+}
+
+interface StreamInput {
+  mode: "stream";
+  request: Request;
+  messages: UIMessage[];
+  trigger: Exclude<TurnTrigger, "generate">;
+}
+
+interface GenerateInput {
+  mode: "generate";
+  request?: never;
+  prompt: string | ModelMessage[];
+  trigger: "generate";
 }
 
 export interface GenerateOutcome {
@@ -66,10 +74,17 @@ export interface GenerateOutcome {
   usage: LanguageModelUsage;
 }
 
+export function begin<Subject extends AgentSubject>(
+  input: BeginInput<Subject> & StreamInput,
+): Promise<Response>;
+export function begin<Subject extends AgentSubject>(
+  input: BeginInput<Subject> & GenerateInput,
+): Promise<GenerateOutcome>;
 export async function begin<Subject extends AgentSubject>(
-  input: BeginInput<Subject>,
+  input: BeginInput<Subject> & (StreamInput | GenerateInput),
 ): Promise<Response | GenerateOutcome> {
   const ctx: TurnContext<Subject> = {
+    attemptId: crypto.randomUUID(),
     subject: input.subject,
     agent: input.agentName,
     userMessageId: input.userMessageId,
@@ -77,32 +92,35 @@ export async function begin<Subject extends AgentSubject>(
     request: input.request,
   };
 
-  let admitted = false;
-  let liable = false;
+  const admitted: AgentPlugin<Subject>[] = [];
+  let started = false;
   let connection: AgentConnection | undefined;
 
-  let closed = false;
-  const close = async () => {
-    if (closed) return;
-    closed = true;
+  let finished = false;
+  const finish = async (usage?: LanguageModelUsage | null) => {
+    if (finished) return;
+    finished = true;
     try {
-      await connection?.close?.();
-    } catch {
-      // Closing MCP must not hide the turn result.
+      await finishHooks(
+        admitted,
+        ctx,
+        usage ?? (started ? "abandon" : "release"),
+      );
+    } finally {
+      try {
+        await connection?.close?.();
+      } catch {
+        // Closing MCP must not hide the turn result.
+      }
     }
   };
 
-  let finished = false;
-  const settleOnce = async (usage: LanguageModelUsage) => {
-    if (finished) return;
-    finished = true;
-    await runSettle(input.plugins, ctx, usage);
-    liable = false;
-  };
-
   try {
-    await runHooks(input.plugins, "admit", ctx);
-    admitted = true;
+    input.request?.signal.throwIfAborted();
+    for (const plugin of input.plugins) {
+      await plugin.hooks?.admit?.(ctx);
+      admitted.push(plugin);
+    }
 
     connection = input.agent.connect
       ? await input.agent.connect({
@@ -123,67 +141,56 @@ export async function begin<Subject extends AgentSubject>(
     const prepareStep = wrapPrepareStep(allow, input.agent.prepareStep);
     const stopWhen = isStepCount(input.agent.maxSteps ?? 8);
 
-    await runHooks(input.plugins, "beforeProvider", ctx);
-    liable = true;
-
-    if (input.mode === "generate") {
-      const result = await generateText({
-        model: input.agent.model,
-        instructions: input.agent.instructions,
-        prompt: input.prompt ?? "",
-        tools,
-        activeTools: allow,
-        prepareStep,
-        stopWhen,
-      });
-      await runSettle(input.plugins, ctx, result.usage);
-      liable = false;
-      await close();
-      return { text: result.text, usage: result.usage };
-    }
-
-    const messages = await convertToModelMessages(input.messages ?? []);
-    const result = streamText({
+    const prompt =
+      input.mode === "stream"
+        ? { messages: await convertToModelMessages(input.messages) }
+        : { prompt: input.prompt };
+    const settings = {
+      ...prompt,
       model: input.agent.model,
       instructions: input.agent.instructions,
-      messages,
       tools,
       activeTools: allow,
       prepareStep,
       stopWhen,
-      abortSignal: input.request?.signal,
-      onEnd: async (event) => {
-        try {
-          await settleOnce(event.usage);
-        } finally {
-          await close();
-        }
-      },
-      onAbort: async (event) => {
-        try {
-          const usage = usageFromSteps(event.steps);
-          if (usage) await settleOnce(usage);
-          // No finished step: the provider may still have accepted the call.
-        } finally {
-          await close();
-        }
-      },
-      onError: async () => {
-        await close();
+    };
+    input.request?.signal.throwIfAborted();
+    for (const plugin of admitted) await plugin.hooks?.beforeProvider?.(ctx);
+    input.request?.signal.throwIfAborted();
+    started = true;
+
+    if (input.mode === "generate") {
+      const result = await generateText(settings);
+      await finish(result.usage);
+      return { text: result.text, usage: result.usage };
+    }
+
+    const result = streamText({
+      ...settings,
+      abortSignal: input.request.signal,
+      onEnd: (event) =>
+        finish(
+          event.finishReason === "error"
+            ? usageFromSteps(event.steps)
+            : event.usage,
+        ),
+      onAbort: (event) => finish(usageFromSteps(event.steps)),
+      onError: () => {
+        // An error part can precede a final usage event. Wait for the stream.
       },
     });
 
-    return createUIMessageStreamResponse({
+    const response = createUIMessageStreamResponse({
       stream: toUIMessageStream({ stream: result.stream }),
     });
+    // Keep consuming if the HTTP reader disconnects. An empty or failed
+    // stream can close without either onEnd or onAbort.
+    void Promise.resolve(result.consumeStream())
+      .finally(() => finish())
+      .catch(() => undefined);
+    return response;
   } catch (error) {
-    if (liable) {
-      await runHooks(input.plugins, "abandon", ctx);
-    } else if (admitted) {
-      await runHooks(input.plugins, "release", ctx);
-    }
-    await close();
-    if (isAgentError(error)) throw error;
+    await finish();
     throw error;
   }
 }
@@ -191,38 +198,34 @@ export async function begin<Subject extends AgentSubject>(
 function usageFromSteps(
   steps: readonly { usage: LanguageModelUsage }[],
 ): LanguageModelUsage | null {
-  if (steps.length === 0) return null;
-  let inputTokens = 0;
-  let outputTokens = 0;
-  let sawTokens = false;
-  for (const step of steps) {
-    if (step.usage.inputTokens !== undefined) {
-      inputTokens += step.usage.inputTokens;
-      sawTokens = true;
+  // A missing count and an explicit zero have different billing semantics.
+  function sum(read: (usage: LanguageModelUsage) => number | undefined) {
+    let total: number | undefined;
+    for (const step of steps) {
+      const count = read(step.usage);
+      if (count !== undefined) total = (total ?? 0) + count;
     }
-    if (step.usage.outputTokens !== undefined) {
-      outputTokens += step.usage.outputTokens;
-      sawTokens = true;
-    }
+    return total;
   }
-  if (!sawTokens) return null;
+
+  const inputTokens = sum((usage) => usage.inputTokens);
+  const outputTokens = sum((usage) => usage.outputTokens);
+  if (inputTokens === undefined && outputTokens === undefined) return null;
+  if (steps.length === 1) return steps[0]?.usage ?? null;
   return {
     inputTokens,
     outputTokens,
-    totalTokens: inputTokens + outputTokens,
+    totalTokens: (inputTokens ?? 0) + (outputTokens ?? 0),
     inputTokenDetails: {
-      noCacheTokens: undefined,
-      cacheReadTokens: undefined,
-      cacheWriteTokens: undefined,
+      noCacheTokens: sum((usage) => usage.inputTokenDetails.noCacheTokens),
+      cacheReadTokens: sum((usage) => usage.inputTokenDetails.cacheReadTokens),
+      cacheWriteTokens: sum(
+        (usage) => usage.inputTokenDetails.cacheWriteTokens,
+      ),
     },
     outputTokenDetails: {
-      textTokens: undefined,
-      reasoningTokens: undefined,
+      textTokens: sum((usage) => usage.outputTokenDetails.textTokens),
+      reasoningTokens: sum((usage) => usage.outputTokenDetails.reasoningTokens),
     },
   };
-}
-
-export function asAgentError(error: unknown): AgentError {
-  if (isAgentError(error)) return error;
-  return agentError("INTERNAL_ERROR", "The turn failed.");
 }

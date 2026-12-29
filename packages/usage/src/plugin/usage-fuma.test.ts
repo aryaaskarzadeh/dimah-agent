@@ -1,77 +1,9 @@
 import { dimahAgent } from "@dimah-agent/server";
-import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFumaLedger } from "../store/fuma-ledger";
+import { model, request } from "../test/chat";
 import { testDatabases } from "../test/databases";
 import { usage } from "./usage";
-
-function model(delayMs = 0) {
-  return new MockLanguageModelV4({
-    doGenerate: async () => {
-      if (delayMs > 0) {
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
-      }
-      return {
-        content: [{ type: "text", text: "ok" }],
-        finishReason: { unified: "stop", raw: "stop" },
-        usage: {
-          inputTokens: { total: 4, noCache: 4, cacheRead: 0, cacheWrite: 0 },
-          outputTokens: { total: 1, text: 1, reasoning: 0 },
-        },
-        warnings: [],
-      };
-    },
-    doStream: async () => {
-      if (delayMs > 0) {
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
-      }
-      return {
-        stream: new ReadableStream({
-          start(controller) {
-            controller.enqueue({ type: "stream-start", warnings: [] });
-            controller.enqueue({ type: "text-start", id: "t1" });
-            controller.enqueue({ type: "text-delta", id: "t1", delta: "ok" });
-            controller.enqueue({ type: "text-end", id: "t1" });
-            controller.enqueue({
-              type: "finish",
-              finishReason: { unified: "stop", raw: "stop" },
-              usage: {
-                inputTokens: {
-                  total: 4,
-                  noCache: 4,
-                  cacheRead: 0,
-                  cacheWrite: 0,
-                },
-                outputTokens: { total: 1, text: 1, reasoning: 0 },
-              },
-            });
-            controller.close();
-          },
-        }),
-      };
-    },
-  });
-}
-
-function request(
-  messageId: string,
-  trigger: "submit-message" | "regenerate-message" = "submit-message",
-) {
-  return new Request("https://app.test/api/agent/support", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      trigger,
-      messages: [
-        {
-          id: messageId,
-          role: "user",
-          parts: [{ type: "text", text: "hello" }],
-        },
-      ],
-    }),
-  });
-}
 
 describe.each(testDatabases)("usage plugin on $name", (databaseFactory) => {
   let close: (() => Promise<void>) | undefined;
@@ -115,9 +47,10 @@ describe.each(testDatabases)("usage plugin on $name", (databaseFactory) => {
   it("lets only one of two overlapping turns take the last credit", async () => {
     const database = await databaseFactory.create();
     close = database.close;
+    const gate = Promise.withResolvers<void>();
     const agents = dimahAgent({
       resolveSubject: () => ({ id: "arya" }),
-      agents: { support: { model: model(40) } },
+      agents: { support: { model: model(gate.promise) } },
       plugins: [
         usage({
           client: database.client,
@@ -135,6 +68,7 @@ describe.each(testDatabases)("usage plugin on $name", (databaseFactory) => {
       agents.handler(request("race-a")),
       agents.handler(request("race-b")),
     ]);
+    gate.resolve();
     const statuses = [first.status, second.status].sort((a, b) => a - b);
     expect(statuses).toEqual([200, 402]);
     const denied = first.status === 402 ? first : second;
@@ -186,9 +120,10 @@ describe.each(testDatabases)("usage plugin on $name", (databaseFactory) => {
   it("refuses a second submit while the first hold is still open", async () => {
     const database = await databaseFactory.create();
     close = database.close;
+    const gate = Promise.withResolvers<void>();
     const agents = dimahAgent({
       resolveSubject: () => ({ id: "arya" }),
-      agents: { support: { model: model(80) } },
+      agents: { support: { model: model(gate.promise) } },
       plugins: [
         usage({
           client: database.client,
@@ -202,14 +137,13 @@ describe.each(testDatabases)("usage plugin on $name", (databaseFactory) => {
       ],
     });
 
-    const firstPromise = agents.handler(request("open-turn"));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    const first = await agents.handler(request("open-turn"));
     const second = await agents.handler(request("open-turn"));
+    gate.resolve();
     expect(second.status).toBe(409);
     await expect(second.json()).resolves.toMatchObject({
       code: "TURN_IN_PROGRESS",
     });
-    const first = await firstPromise;
     expect(first.status).toBe(200);
     await first.text();
   });
@@ -319,8 +253,8 @@ describe.each(testDatabases)("usage plugin on $name", (databaseFactory) => {
       userMessageId: "liable-expired",
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    await expect(agents.usage.releaseExpired()).resolves.toEqual({
+    const now = new Date(Date.now() + 1_000);
+    await expect(agents.usage.releaseExpired({ now })).resolves.toEqual({
       released: 1,
       kept: 1,
     });

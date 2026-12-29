@@ -15,7 +15,9 @@ const require = createRequire(import.meta.url);
 
 /** Git-ignored; Prisma writes the generated client here. */
 const GENERATED_DIR = join(import.meta.dirname, "../../.vitest/generated");
-const SCHEMA_DIR = join(GENERATED_DIR, "prisma");
+// eslint-disable-next-line turbo/no-undeclared-env-vars -- Vitest assigns the worker id after Turbo starts the test.
+const worker = process.env.VITEST_POOL_ID ?? "local";
+const SCHEMA_DIR = join(GENERATED_DIR, "prisma", worker);
 const SCHEMA_PATH = join(SCHEMA_DIR, "schema.prisma");
 const CLIENT_DIR = join(SCHEMA_DIR, "client");
 

@@ -210,9 +210,18 @@ catalogs:
     '@vitest/eslint-plugin':
       specifier: ^1.6.29
       version: 1.6.29
+    ai:
+      specifier: 7.1.21
+      version: 7.1.21
     better-call:
       specifier: 1.4.9
       version: 1.4.9
+    better-sqlite3:
+      specifier: 13.2.0
+      version: 13.2.0
+    drizzle-orm:
+      specifier: 1.0.0-rc.6
+      version: 1.0.0-rc.6
     eslint:
       specifier: ^10.17.0
       version: 10.17.0
@@ -240,6 +249,9 @@ catalogs:
     globals:
       specifier: ^17.15.1
       version: 17.15.1
+    kysely:
+      specifier: ^0.29.10
+      version: 0.29.10
     next:
       specifier: 16.5.3
       version: 16.5.3
@@ -448,13 +460,13 @@ importers:
         specifier: ^0.3.1
         version: 0.3.1(@types/react@19.3.4)(react@19.3.1)
       ai:
-        specifier: 7.1.21
+        specifier: 'catalog:'
         version: 7.1.21(zod@4.6.7)
       better-auth:
         specifier: 1.7.32
         version: 1.7.32(ce63203d4fd5cd184eaab593c8467454)
       better-sqlite3:
-        specifier: 13.2.0
+        specifier: 'catalog:'
         version: 13.2.0
       class-variance-authority:
         specifier: ^0.7.1
@@ -463,10 +475,10 @@ importers:
         specifier: ^0.5.2
         version: 0.5.2
       drizzle-orm:
-        specifier: 1.0.0-rc.6
+        specifier: 'catalog:'
         version: 1.0.0-rc.6(@electric-sql/pglite@0.6.4)(@opentelemetry/api@1.9.1)(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.1.2))(zod@4.6.7)
       kysely:
-        specifier: ^0.29.10
+        specifier: 'catalog:'
         version: 0.29.10
       lucide-react:
         specifier: ^1.96.0
@@ -490,7 +502,7 @@ importers:
         specifier: ^1.5.0
         version: 1.5.0
       zod:
-        specifier: 4.6.7
+        specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
       '@tailwindcss/turbopack':
@@ -535,11 +547,14 @@ importers:
 
   packages/server:
     dependencies:
+      '@types/json-schema':
+        specifier: 7.0.15
+        version: 7.0.15
       better-call:
         specifier: 'catalog:'
         version: 1.4.9(zod@4.6.7)
       zod:
-        specifier: 4.6.7
+        specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
       '@types/node':
@@ -558,7 +573,7 @@ importers:
         specifier: workspace:*
         version: link:../../tooling/vitest-config
       ai:
-        specifier: 7.1.21
+        specifier: 'catalog:'
         version: 7.1.21(zod@4.6.7)
       eslint:
         specifier: 'catalog:'
@@ -582,7 +597,7 @@ importers:
         specifier: ~0.9.1
         version: 0.9.1(drizzle-orm@1.0.0-rc.6(@electric-sql/pglite@0.6.4)(@opentelemetry/api@1.9.1)(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.1.2))(zod@4.6.7))(prisma@7.10.1(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(better-sqlite3@13.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2))
       zod:
-        specifier: 4.6.7
+        specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
       '@dimah-agent/server':
@@ -616,19 +631,19 @@ importers:
         specifier: workspace:*
         version: link:../../tooling/vitest-config
       ai:
-        specifier: 7.1.21
+        specifier: 'catalog:'
         version: 7.1.21(zod@4.6.7)
       better-sqlite3:
-        specifier: 13.2.0
+        specifier: 'catalog:'
         version: 13.2.0
       drizzle-orm:
-        specifier: 1.0.0-rc.6
+        specifier: 'catalog:'
         version: 1.0.0-rc.6(@electric-sql/pglite@0.6.4)(@opentelemetry/api@1.9.1)(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.1.2))(zod@4.6.7)
       eslint:
         specifier: 'catalog:'
         version: 10.17.0(jiti@2.7.0)
       kysely:
-        specifier: ^0.29.10
+        specifier: 'catalog:'
         version: 0.29.10
       prisma:
         specifier: 7.10.1

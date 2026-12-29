@@ -40,8 +40,19 @@ export function dimahAgent<
   Subject extends AgentSubject,
   const Plugins extends readonly AgentPlugin<Subject>[] = [],
 >(options: DimahAgentOptions<Subject, Plugins>): DimahAgent<Subject, Plugins> {
-  const plugins = options.plugins ?? ([] as unknown as Plugins);
+  const plugins = [...(options.plugins ?? [])];
   const applied = applyPlugins(plugins);
+  const agents = new Map(Object.entries(options.agents));
+  for (const [name, { maxSteps }] of agents) {
+    if (
+      maxSteps !== undefined &&
+      (!Number.isSafeInteger(maxSteps) || maxSteps < 1)
+    ) {
+      throw new RangeError(
+        `maxSteps for "${name}" must be a positive integer.`,
+      );
+    }
+  }
   const maxRequestBodySize =
     options.maxRequestBodySize ?? DEFAULT_MAX_REQUEST_BODY_SIZE;
   if (!Number.isSafeInteger(maxRequestBodySize) || maxRequestBodySize <= 0) {
@@ -53,17 +64,14 @@ export function dimahAgent<
     handler: createAgentRouter({
       basePath,
       resolveSubject: options.resolveSubject,
-      agents: options.agents,
+      agents,
       plugins,
       pluginEndpoints: applied.endpoints,
       maxRequestBodySize,
     }),
     routes: publicRoutes(basePath, applied.routes),
     api: {
-      generate: createGenerate({
-        agents: options.agents,
-        plugins,
-      }),
+      generate: createGenerate({ agents, plugins }),
     },
     $ERROR_CODES: applied.errorCodes,
     ...applied.apis,
@@ -71,8 +79,14 @@ export function dimahAgent<
 }
 
 function normalizeBasePath(basePath: string): string {
-  if (!basePath.startsWith("/") || basePath === "/") {
+  const path = basePath.replace(/\/+$/, "");
+  if (
+    !path.startsWith("/") ||
+    path.includes("//") ||
+    /[?#\\]/.test(path) ||
+    new URL(path, "https://agent.local").pathname !== path
+  ) {
     throw new Error('basePath must start with "/" and name a path.');
   }
-  return basePath.replace(/\/+$/, "");
+  return path;
 }

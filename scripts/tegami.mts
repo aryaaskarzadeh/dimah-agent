@@ -38,7 +38,7 @@ function releaseBranch(): string {
 
 const command = process.argv[2] ?? "";
 const branch = releaseBranch();
-const line = lines[branch];
+const line = Object.hasOwn(lines, branch) ? lines[branch] : undefined;
 
 if (
   !line &&
@@ -75,10 +75,9 @@ const paper = tegami({
       npm: { distTag: active.distTag },
     },
   },
-  // The private workspace root and tooling stay out. What remains is
-  // @dimah-agent/server and @dimah-agent/usage, once they exist.
+  // syncBump also versions private packages. Only these two npm ids ship.
   packages: () => ({ group: "dimah-agent" }),
-  ignore: ["dimah-agent-workspace", /^@workspace\//],
+  ignore: [/^npm:(?!@dimah-agent\/(?:server|usage)$)/],
   npm: {
     client: "pnpm",
     updateLockFile: true,

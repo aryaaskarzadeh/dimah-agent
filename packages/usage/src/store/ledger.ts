@@ -17,20 +17,14 @@ export interface BudgetSnapshot {
   remaining: number;
 }
 
-export interface AdmitInput {
-  subjectId: string;
-  agent: string;
-  userMessageId: string;
+export interface AdmitInput extends TurnKey {
   trigger: TurnTrigger;
   quote: UsageQuote;
   now: Date;
   pendingTtlMs: number;
 }
 
-export interface SettleInput {
-  subjectId: string;
-  agent: string;
-  userMessageId: string;
+export interface SettleInput extends TurnKey {
   credits: number;
   inputTokens: number;
   outputTokens: number;
@@ -50,11 +44,13 @@ export interface UsageLedger {
 }
 
 export interface TurnKey {
+  /** Identifies the exact reservation when a turn is retried or regenerated. */
+  holdId?: string;
   subjectId: string;
   agent: string;
   userMessageId: string;
 }
 
 export function turnKey(input: TurnKey): string {
-  return `${input.subjectId}\0${input.agent}\0${input.userMessageId}`;
+  return JSON.stringify([input.subjectId, input.agent, input.userMessageId]);
 }

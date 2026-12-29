@@ -5,7 +5,11 @@ packages:
   - "tooling/*"
 
 catalog:
+  ai: 7.1.21
   better-call: 1.4.9
+  better-sqlite3: 13.2.0
+  drizzle-orm: 1.0.0-rc.6
+  kysely: ^0.29.10
   next: 16.5.3
   react: 19.3.1
   react-dom: 19.3.1

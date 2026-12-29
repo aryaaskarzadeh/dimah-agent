@@ -1,4 +1,9 @@
-import type { AgentPlugin, AgentSubject } from "@dimah-agent/server";
+import type {
+  AgentPlugin,
+  AgentSubject,
+  SettleContext,
+  TurnContext,
+} from "@dimah-agent/server";
 import {
   assertCredits,
   usageError,
@@ -6,7 +11,12 @@ import {
 } from "../store/credits";
 import { createFumaLedger } from "../store/fuma-ledger";
 import type { AgentUsageClient } from "../fuma-db";
-import type { UsageLedger, UsageQuote } from "../store/ledger";
+import type {
+  BudgetSnapshot,
+  TurnKey,
+  UsageLedger,
+  UsageQuote,
+} from "../store/ledger";
 import { usageEndpoints } from "./endpoints";
 
 const DEFAULT_PENDING_TTL_MS = 15 * 60 * 1000;
@@ -19,10 +29,7 @@ export interface UsageOptions<Subject extends AgentSubject = AgentSubject> {
   toCredits: (input: {
     agent: string;
     subject: Subject;
-    usage: {
-      inputTokens: number | undefined;
-      outputTokens: number | undefined;
-    };
+    usage: SettleContext<Subject>["usage"];
   }) => number | Promise<number>;
   quote: (input: {
     agent: string;
@@ -41,12 +48,7 @@ export interface UsageOptions<Subject extends AgentSubject = AgentSubject> {
 }
 
 export interface UsageApi {
-  budget: (input: { id: string }) => Promise<{
-    id: string;
-    used: number;
-    limit: number;
-    remaining: number;
-  }>;
+  budget: (input: { id: string }) => Promise<BudgetSnapshot>;
   releaseExpired: (input?: { now?: Date }) => Promise<{
     released: number;
     kept: number;
@@ -62,19 +64,27 @@ export type UsagePlugin<Subject extends AgentSubject = AgentSubject> =
 export function usage<Subject extends AgentSubject = AgentSubject>(
   options: UsageOptions<Subject>,
 ): UsagePlugin<Subject> {
+  const pendingTtlMs = options.pendingTtlMs ?? DEFAULT_PENDING_TTL_MS;
+  const liableTtlMs = options.liableTtlMs ?? DEFAULT_LIABLE_TTL_MS;
+  for (const [name, ttl] of Object.entries({ pendingTtlMs, liableTtlMs })) {
+    if (
+      !Number.isSafeInteger(ttl) ||
+      ttl <= 0 ||
+      !Number.isFinite(new Date(Date.now() + ttl).getTime())
+    ) {
+      throw new RangeError(
+        `${name} must be a positive duration in milliseconds.`,
+      );
+    }
+  }
   const ledger =
     options.ledger ??
     (options.client
-      ? createFumaLedger(
-          options.client,
-          options.liableTtlMs ?? DEFAULT_LIABLE_TTL_MS,
-        )
+      ? createFumaLedger(options.client, liableTtlMs)
       : undefined);
   if (!ledger) {
     throw new Error("usage() needs a FumaDB client or a ledger.");
   }
-  const pendingTtlMs = options.pendingTtlMs ?? DEFAULT_PENDING_TTL_MS;
-  const liableTtlMs = options.liableTtlMs ?? DEFAULT_LIABLE_TTL_MS;
 
   const api = {
     budget: ({ id }: { id: string }) => ledger.budget(id),
@@ -100,9 +110,7 @@ export function usage<Subject extends AgentSubject = AgentSubject>(
         });
         assertQuote(quote);
         await ledger.admit({
-          subjectId: ctx.subject.id,
-          agent: ctx.agent,
-          userMessageId: ctx.userMessageId,
+          ...reservation(ctx),
           trigger: ctx.trigger,
           quote,
           now: new Date(),
@@ -110,11 +118,7 @@ export function usage<Subject extends AgentSubject = AgentSubject>(
         });
       },
       async beforeProvider(ctx) {
-        await ledger.markLiable({
-          subjectId: ctx.subject.id,
-          agent: ctx.agent,
-          userMessageId: ctx.userMessageId,
-        });
+        await ledger.markLiable(reservation(ctx));
       },
       async settle(ctx) {
         const credits = assertCredits(
@@ -126,29 +130,28 @@ export function usage<Subject extends AgentSubject = AgentSubject>(
           "toCredits",
         );
         await ledger.settle({
-          subjectId: ctx.subject.id,
-          agent: ctx.agent,
-          userMessageId: ctx.userMessageId,
+          ...reservation(ctx),
           credits,
           inputTokens: ctx.usage.inputTokens ?? 0,
           outputTokens: ctx.usage.outputTokens ?? 0,
         });
       },
       async release(ctx) {
-        await ledger.release({
-          subjectId: ctx.subject.id,
-          agent: ctx.agent,
-          userMessageId: ctx.userMessageId,
-        });
+        await ledger.release(reservation(ctx));
       },
       async abandon(ctx) {
-        await ledger.abandon({
-          subjectId: ctx.subject.id,
-          agent: ctx.agent,
-          userMessageId: ctx.userMessageId,
-        });
+        await ledger.abandon(reservation(ctx));
       },
     },
+  };
+}
+
+function reservation(ctx: TurnContext): TurnKey {
+  return {
+    holdId: ctx.attemptId,
+    subjectId: ctx.subject.id,
+    agent: ctx.agent,
+    userMessageId: ctx.userMessageId,
   };
 }
 

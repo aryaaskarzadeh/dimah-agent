@@ -20,9 +20,23 @@ export interface AgentEndpointContext {
   }) => Promise<AgentSubject | null> | AgentSubject | null;
 }
 
+type ValidatedContext<Options extends AgentEndpointOptions> = Omit<
+  PluginEndpointContext,
+  "query" | "body"
+> & {
+  query: Options extends { query: infer Schema extends StandardSchemaV1 }
+    ? StandardSchemaV1.InferOutput<Schema>
+    : Record<string, unknown>;
+  body: Options extends {
+    method: "POST";
+    body: infer Schema extends StandardSchemaV1;
+  }
+    ? StandardSchemaV1.InferOutput<Schema>
+    : unknown;
+};
+
 /**
- * Creates a plugin endpoint. The path is rewritten to `/{pluginId}{path}`
- * when the plugin is applied, and must already sit under that prefix.
+ * Creates a plugin endpoint under `/{pluginId}/`.
  *
  * `GET` reads the query. `POST` reads a JSON body.
  * The subject is resolved before the handler runs.
@@ -34,11 +48,7 @@ export function createAgentEndpoint<
 >(
   path: Path,
   options: Options,
-  handler: (
-    ctx: PluginEndpointContext & {
-      query: Options extends { query: StandardSchemaV1 } ? unknown : unknown;
-    },
-  ) => Promise<Result> | Result,
+  handler: (ctx: ValidatedContext<Options>) => Promise<Result> | Result,
 ): Endpoint {
   if (!path.startsWith("/") || path.includes("//") || path.includes("..")) {
     throw new Error(`Endpoint path must be a single path: ${path}`);
@@ -65,15 +75,15 @@ export function createAgentEndpoint<
     }
     const runtime = ctx.context as AgentEndpointContext;
     const subject = await runtime.resolveSubject({ request });
-    if (!subject) {
+    if (!subject?.id) {
       throw agentError("SUBJECT_REQUIRED", "Sign in to call this endpoint.");
     }
     return handler({
       request,
       subject,
-      query: (ctx.query ?? {}) as Record<string, unknown>,
+      query: ctx.query,
       body: ctx.body,
       params: (ctx.params ?? {}) as Record<string, string>,
-    });
+    } as ValidatedContext<Options>);
   });
 }

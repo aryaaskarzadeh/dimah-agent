@@ -17,4 +17,13 @@ describe("userMessageId", () => {
       userMessageId([{ id: "assistant-1", role: "assistant", parts: [] }]),
     ).toThrow(/MESSAGE_ID_REQUIRED|user message id/);
   });
+
+  it("never substitutes an earlier id when the last user id is empty", () => {
+    expect(() =>
+      userMessageId([
+        { id: "previous", role: "user", parts: [] },
+        { id: "", role: "user", parts: [] },
+      ]),
+    ).toThrow(/user message id/);
+  });
 });

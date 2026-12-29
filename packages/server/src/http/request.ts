@@ -1,6 +1,5 @@
 import { validateUIMessages, type UIMessage } from "ai";
 import { agentError } from "../error";
-import { readCappedBody } from "./body";
 
 export type ChatTrigger =
   "submit-message" | "regenerate-message" | "resume-stream";
@@ -17,7 +16,8 @@ export interface ChatRequestBody {
 export function userMessageId(messages: readonly UIMessage[]): string {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
-    if (message?.role === "user" && message.id.length > 0) {
+    if (message?.role === "user") {
+      if (!message.id) break;
       return message.id;
     }
   }
@@ -27,14 +27,10 @@ export function userMessageId(messages: readonly UIMessage[]): string {
   );
 }
 
-export async function readChatBody(
-  request: Request,
-  maxSize: number,
-): Promise<ChatRequestBody> {
-  const text = await readCappedBody(request, maxSize);
+export async function readChatBody(request: Request): Promise<ChatRequestBody> {
   let body: unknown;
   try {
-    body = JSON.parse(text) as unknown;
+    body = (await request.json()) as unknown;
   } catch {
     throw agentError("INVALID_BODY", "The request body is not JSON.");
   }

@@ -18,6 +18,16 @@ describe("filterTools", () => {
 });
 
 describe("wrapPrepareStep", () => {
+  it("does not force a tool outside the effective allow-list", async () => {
+    const prepareStep = wrapPrepareStep(["search_code"], () => ({
+      toolChoice: { type: "tool", toolName: "create_issue" },
+    }));
+    expect(await prepareStep({} as never)).toEqual({
+      activeTools: ["search_code"],
+      toolChoice: "none",
+    });
+  });
+
   it("removes a tool prepareStep tried to turn back on", async () => {
     const prepareStep = wrapPrepareStep(["search_code"], () => ({
       activeTools: ["search_code", "create_issue"],

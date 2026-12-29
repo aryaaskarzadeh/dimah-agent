@@ -18,7 +18,7 @@ export function usageEndpoints(
         query: z.object({ id: z.string().min(1) }),
       },
       async (ctx) => {
-        const id = String(ctx.query.id);
+        const { id } = ctx.query;
         const allowed = await canReadBudget({ subject: ctx.subject, id });
         if (!allowed) {
           throw usageError("FORBIDDEN", "This budget is not readable.");

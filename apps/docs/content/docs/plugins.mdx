@@ -17,17 +17,22 @@ Only the server starts the model.
 
 ## Turn hooks
 
-| Hook             | When it runs                                               |
-| ---------------- | ---------------------------------------------------------- |
-| `admit`          | Before tool setup. Throw an `AgentError` to deny the turn. |
-| `beforeProvider` | After the tool check, just before generation.              |
-| `settle`         | When the AI SDK reports usage.                             |
-| `release`        | When setup fails after admission and before generation.    |
-| `abandon`        | When generation throws after the turn becomes liable.      |
+| Hook             | When it runs                                                           |
+| ---------------- | ---------------------------------------------------------------------- |
+| `admit`          | Before tool setup. Throw an `AgentError` to deny the turn.             |
+| `beforeProvider` | After the tool check, just before generation.                          |
+| `settle`         | When the AI SDK reports usage.                                         |
+| `release`        | When a later plugin denies admission or setup fails before generation. |
+| `abandon`        | When generation fails or stops without a usage report.                 |
 
 Hooks receive `subject`, `agent`, `userMessageId`, `trigger`, and the HTTP
-`request` when present. `settle` also receives `usage`. Hooks run in plugin
-order except for `release` and `abandon`, which run in reverse.
+`request` when present. Each attempt gets its own `attemptId`, even when a
+retry uses the same `userMessageId`. `settle` also receives `usage`.
+
+The server runs `admit`, `beforeProvider`, and `settle` in plugin order.
+If admission stops, only plugins that passed admission receive `release`.
+Both `release` and `abandon` run in reverse order. A failure during
+`settle`, `release`, or `abandon` still lets the remaining hooks run.
 
 ## Endpoints
 

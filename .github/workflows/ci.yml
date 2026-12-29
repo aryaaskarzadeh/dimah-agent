@@ -31,6 +31,7 @@ jobs:
 
       - run: pnpm format:check
       - run: pnpm sherif
+      - run: pnpm check-packages
       - run: pnpm lint
       - run: pnpm check-types
       - run: pnpm test

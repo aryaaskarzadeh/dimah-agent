@@ -16,15 +16,15 @@ export interface GenerateInput<Subject extends AgentSubject> {
 }
 
 export function createGenerate<Subject extends AgentSubject>(options: {
-  agents: Record<string, AgentDefinition<Subject>>;
+  agents: ReadonlyMap<string, AgentDefinition<Subject>>;
   plugins: readonly AgentPlugin<Subject>[];
 }): (input: GenerateInput<Subject>) => Promise<GenerateOutcome> {
   return async (input) => {
-    const agent = options.agents[input.agent];
+    const agent = options.agents.get(input.agent);
     if (!agent) {
       throw agentError("AGENT_UNKNOWN", `Unknown agent: ${input.agent}`);
     }
-    if (!input.subject.id) {
+    if (!input.subject?.id) {
       throw agentError("SUBJECT_REQUIRED", "A subject id is required.");
     }
     if (!input.idempotencyKey) {
@@ -33,7 +33,7 @@ export function createGenerate<Subject extends AgentSubject>(options: {
         "generate requires an idempotency key.",
       );
     }
-    const result = await begin({
+    return begin({
       subject: input.subject,
       agentName: input.agent,
       agent,
@@ -43,9 +43,5 @@ export function createGenerate<Subject extends AgentSubject>(options: {
       prompt: input.prompt,
       mode: "generate",
     });
-    if (result instanceof Response) {
-      throw agentError("INTERNAL_ERROR", "generate expected a result.");
-    }
-    return result;
   };
 }

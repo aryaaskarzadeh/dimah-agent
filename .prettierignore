@@ -15,6 +15,7 @@ dist/
 out/
 build/
 .turbo/
+.vitest/
 
 # Lockfile
 pnpm-lock.yaml

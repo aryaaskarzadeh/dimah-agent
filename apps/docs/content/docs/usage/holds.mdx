@@ -17,7 +17,12 @@ the same balance. The first reservation leaves 20. The second fails with
 | `settled`  | The final charge replaces the reservation.                               |
 | `released` | A pending reservation has been refunded.                                 |
 
-A tool connection failure releases a pending hold. If a stream is aborted,
+A tool connection failure or a later plugin's denial releases the reservation.
+If a pending hold expires during tool setup, the server stops the turn before
+calling the model. A late callback from that attempt cannot change a retry's
+reservation.
+
+If a stream is aborted,
 the plugin settles from completed steps that reported tokens. Without
 those totals, a liable hold remains open until [expiry cleanup](/docs/usage/budgets)
 keeps the full reservation.

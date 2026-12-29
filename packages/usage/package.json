@@ -64,7 +64,7 @@
   },
   "dependencies": {
     "fumadb": "~0.9.1",
-    "zod": "4.6.7"
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@dimah-agent/server": "workspace:*",
@@ -77,11 +77,11 @@
     "@workspace/tsdown-config": "workspace:*",
     "@workspace/typescript-config": "workspace:*",
     "@workspace/vitest-config": "workspace:*",
-    "ai": "7.1.21",
-    "better-sqlite3": "13.2.0",
-    "drizzle-orm": "1.0.0-rc.6",
+    "ai": "catalog:",
+    "better-sqlite3": "catalog:",
+    "drizzle-orm": "catalog:",
     "eslint": "catalog:",
-    "kysely": "^0.29.10",
+    "kysely": "catalog:",
     "prisma": "7.10.1",
     "tsc-alias": "catalog:",
     "tsdown": "catalog:",

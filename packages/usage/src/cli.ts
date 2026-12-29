@@ -15,23 +15,11 @@ export function runCli(
   clients: AgentUsageClient | readonly CliClient[],
   argv?: string[],
 ): Promise<void> {
-  const list = Array.isArray(clients)
-    ? (clients as readonly CliClient[])
-    : null;
-  const { main } = createCli(
-    list
-      ? {
-          db: [...list],
-          command: "dimah-agent-usage",
-          description: "FumaDB CLI for @dimah-agent/usage",
-          version: __DIMAH_AGENT_USAGE_VERSION__,
-        }
-      : {
-          db: clients as AgentUsageClient,
-          command: "dimah-agent-usage",
-          description: "FumaDB CLI for @dimah-agent/usage",
-          version: __DIMAH_AGENT_USAGE_VERSION__,
-        },
-  );
+  const { main } = createCli({
+    db: "version" in clients ? clients : [...clients],
+    command: "dimah-agent-usage",
+    description: "FumaDB CLI for @dimah-agent/usage",
+    version: __DIMAH_AGENT_USAGE_VERSION__,
+  });
   return main(argv);
 }

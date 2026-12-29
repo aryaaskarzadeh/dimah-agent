@@ -43,8 +43,9 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@types/json-schema": "7.0.15",
     "better-call": "catalog:",
-    "zod": "4.6.7"
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
@@ -52,7 +53,7 @@
     "@workspace/tsdown-config": "workspace:*",
     "@workspace/typescript-config": "workspace:*",
     "@workspace/vitest-config": "workspace:*",
-    "ai": "7.1.21",
+    "ai": "catalog:",
     "eslint": "catalog:",
     "tsc-alias": "catalog:",
     "tsdown": "catalog:",

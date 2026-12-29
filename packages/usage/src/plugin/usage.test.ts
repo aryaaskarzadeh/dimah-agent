@@ -1,64 +1,95 @@
-import { dimahAgent } from "@dimah-agent/server";
-import { MockLanguageModelV4 } from "ai/test";
+import { AgentError, dimahAgent } from "@dimah-agent/server";
 import { describe, expect, it } from "vitest";
 import { createMemoryLedger } from "../store/memory-ledger";
+import { model, request } from "../test/chat";
 import { usage } from "./usage";
 
-const tokenUsage = {
-  inputTokens: {
-    total: 4,
-    noCache: 4,
-    cacheRead: 0,
-    cacheWrite: 0,
-  },
-  outputTokens: { total: 1, text: 1, reasoning: 0 },
-};
-
-function model() {
-  return new MockLanguageModelV4({
-    doGenerate: async () => ({
-      content: [{ type: "text", text: "ok" }],
-      finishReason: { unified: "stop", raw: "stop" },
-      usage: tokenUsage,
-      warnings: [],
-    }),
-    doStream: async () => ({
-      stream: new ReadableStream({
-        start(controller) {
-          controller.enqueue({ type: "stream-start", warnings: [] });
-          controller.enqueue({ type: "text-start", id: "t1" });
-          controller.enqueue({ type: "text-delta", id: "t1", delta: "ok" });
-          controller.enqueue({ type: "text-end", id: "t1" });
-          controller.enqueue({
-            type: "finish",
-            finishReason: { unified: "stop", raw: "stop" },
-            usage: tokenUsage,
-          });
-          controller.close();
-        },
-      }),
-    }),
-  });
-}
-
-function request(messageId: string) {
-  return new Request("https://app.test/api/agent/support", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      trigger: "submit-message",
-      messages: [
-        {
-          id: messageId,
-          role: "user",
-          parts: [{ type: "text", text: "hello" }],
-        },
-      ],
-    }),
-  });
-}
-
 describe("usage plugin", () => {
+  it.each(["admit", "beforeProvider"] as const)(
+    "refunds the hold if a later plugin rejects %s",
+    async (hook) => {
+      const provider = model();
+      const agents = dimahAgent({
+        resolveSubject: () => ({ id: "arya" }),
+        agents: { support: { model: provider } },
+        plugins: [
+          usage({
+            ledger: createMemoryLedger(),
+            quote: () => ({ hold: 80, budgets: [{ id: "month", limit: 100 }] }),
+            toCredits: () => 10,
+            canReadBudget: () => true,
+          }),
+          {
+            id: "gate",
+            hooks: {
+              [hook]() {
+                throw new AgentError("DENIED", 403);
+              },
+            },
+          },
+        ],
+      });
+      expect((await agents.handler(request("same"))).status).toBe(403);
+      expect(await agents.usage.budget({ id: "month" })).toMatchObject({
+        used: 0,
+      });
+      expect(provider.doStreamCalls).toHaveLength(0);
+    },
+  );
+
+  it("does not give an expired request the retry's hold", async () => {
+    const provider = model();
+    const first = Promise.withResolvers<void>();
+    const retry = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    const retried = Promise.withResolvers<void>();
+    let attempts = 0;
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: {
+        support: {
+          model: provider,
+          async connect() {
+            if (++attempts === 1) {
+              started.resolve();
+              await first.promise;
+            } else {
+              retried.resolve();
+              await retry.promise;
+            }
+            return { tools: {} };
+          },
+        },
+      },
+      plugins: [
+        usage({
+          ledger: createMemoryLedger(),
+          quote: () => ({ hold: 80, budgets: [{ id: "month", limit: 100 }] }),
+          toCredits: () => 10,
+          canReadBudget: () => true,
+        }),
+      ],
+    });
+    const original = agents.handler(request("same"));
+    await started.promise;
+    await agents.usage.releaseExpired({
+      now: new Date(Date.now() + 3_600_000),
+    });
+    const replacement = agents.handler(request("same"));
+    await retried.promise;
+    first.resolve();
+    const denied = await original;
+    retry.resolve();
+    const accepted = await replacement;
+    await accepted.text();
+    expect(denied.status).toBe(503);
+    expect(accepted.status).toBe(200);
+    expect(provider.doStreamCalls).toHaveLength(1);
+    expect(await agents.usage.budget({ id: "month" })).toMatchObject({
+      used: 10,
+    });
+  });
+
   it("refuses the turn before the stream when the hold does not fit", async () => {
     const ledger = createMemoryLedger();
     const agents = dimahAgent({
@@ -154,6 +185,14 @@ describe("usage plugin", () => {
       new Request("https://app.test/api/agent/usage/budget?id=other:month"),
     );
     expect(denied.status).toBe(403);
+
+    const invalid = await agents.handler(
+      new Request("https://app.test/api/agent/usage/budget"),
+    );
+    expect(invalid.status).toBe(400);
+    await expect(invalid.json()).resolves.toMatchObject({
+      code: "INVALID_BODY",
+    });
   });
 
   it("settles api.generate from provider usage", async () => {

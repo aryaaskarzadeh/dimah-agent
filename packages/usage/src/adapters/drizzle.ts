@@ -1,7 +1,68 @@
-/**
- * The FumaDB Drizzle adapter. Pass a Drizzle instance whose relations include
- * the tables `runCli` → `generate` writes:
- * `AgentUsage.client(drizzleAdapter({ db, provider: "postgresql" }))`.
- * SQLite uses `provider: "sqlite"`.
- */
-export { drizzleAdapter, type DrizzleConfig } from "fumadb/adapters/drizzle";
+import type { FumaDBAdapter } from "fumadb/adapters";
+import {
+  drizzleAdapter as createDrizzleAdapter,
+  type DrizzleConfig,
+} from "fumadb/adapters/drizzle";
+
+export type { DrizzleConfig };
+
+interface SyncSqlite {
+  exec(sql: string): void;
+  inTransaction: boolean;
+}
+
+const queues = new WeakMap<SyncSqlite, Promise<void>>();
+
+function enqueue<T>(client: SyncSqlite, run: () => Promise<T>): Promise<T> {
+  const result = (queues.get(client) ?? Promise.resolve()).then(run);
+  queues.set(
+    client,
+    result.then(
+      () => undefined,
+      () => undefined,
+    ),
+  );
+  return result;
+}
+
+/** Pass a Drizzle instance with the generated usage relations. */
+export function drizzleAdapter(options: DrizzleConfig): FumaDBAdapter {
+  const adapter = createDrizzleAdapter(options);
+  const client = (options.db as { $client?: SyncSqlite } | undefined)?.$client;
+  if (
+    options.provider !== "sqlite" ||
+    typeof client?.exec !== "function" ||
+    typeof client.inTransaction !== "boolean"
+  ) {
+    return adapter;
+  }
+
+  // better-sqlite3 commits its synchronous transaction as soon as the callback
+  // returns a Promise. Keep the transaction open through FumaDB's final await.
+  // Serialize access across all usage clients sharing this connection.
+  return {
+    ...adapter,
+    createORM(schema) {
+      const orm = adapter.createORM.call(this, schema);
+      return {
+        ...orm,
+        findFirst: (table, query) =>
+          enqueue(client, () => orm.findFirst(table, query)),
+        findMany: (table, query) =>
+          enqueue(client, () => orm.findMany(table, query)),
+        transaction: (run) =>
+          enqueue(client, async () => {
+            client.exec("BEGIN IMMEDIATE");
+            try {
+              const result = await run(orm);
+              client.exec("COMMIT");
+              return result;
+            } catch (error) {
+              if (client.inTransaction) client.exec("ROLLBACK");
+              throw error;
+            }
+          }),
+      };
+    },
+  };
+}

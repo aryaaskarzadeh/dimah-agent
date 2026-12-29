@@ -21,7 +21,7 @@ export function assertJsonContentType(request: Request): void {
 export async function readCappedBody(
   request: Request,
   maxSize: number,
-): Promise<string> {
+): Promise<Uint8Array<ArrayBuffer>> {
   const declared = Number(request.headers.get("content-length") ?? 0);
   if (declared > maxSize) {
     throw agentError(
@@ -41,7 +41,7 @@ export async function readCappedBody(
     if (done) break;
     size += value.byteLength;
     if (size > maxSize) {
-      await reader.cancel().catch(() => undefined);
+      void reader.cancel().catch(() => undefined);
       throw agentError(
         "REQUEST_TOO_LARGE",
         `The request body is larger than ${maxSize} bytes.`,
@@ -56,5 +56,5 @@ export async function readCappedBody(
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return new TextDecoder().decode(bytes);
+  return bytes;
 }
