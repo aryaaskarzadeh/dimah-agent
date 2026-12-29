@@ -1,6 +1,7 @@
 import { UniqueConstraintError } from "fumadb";
 import { increment } from "fumadb/query";
 import { AgentError } from "@dimah-agent/server";
+import { fumaHistory } from "./fuma-history";
 import { asNumber, usageError } from "./credits";
 import { USAGE_SCHEMA_VERSION, type AgentUsageClient } from "../fuma-db";
 import type { AdmitInput, TurnKey, UsageLedger } from "./ledger";
@@ -16,17 +17,21 @@ export function createFumaLedger(client: AgentUsageClient): UsageLedger {
       if (version !== USAGE_SCHEMA_VERSION) {
         throw usageError(
           "STORE_UNAVAILABLE",
-          `Usage schema is ${version}, expected ${USAGE_SCHEMA_VERSION}.`,
+          "The usage schema is unavailable.",
+          new Error(
+            `Usage schema is ${version}, expected ${USAGE_SCHEMA_VERSION}.`,
+          ),
         );
       }
       return await run(client.orm(version));
     } catch (error) {
       if (error instanceof AgentError) throw error;
-      throw usageError("STORE_UNAVAILABLE", "The usage store failed.");
+      throw usageError("STORE_UNAVAILABLE", "The usage store failed.", error);
     }
   }
 
   return {
+    ...fumaHistory(withStore),
     admit(input) {
       return withStore(async (db) => {
         const budgets = [...input.quote.budgets].sort((a, b) =>
@@ -50,6 +55,7 @@ export function createFumaLedger(client: AgentUsageClient): UsageLedger {
                 "usageHoldBudget",
                 budgets.map(({ id, limit }) => ({
                   holdId: input.holdId,
+                  createdAt: input.now,
                   budgetId: id,
                   limitCredits: BigInt(limit),
                 })),
@@ -104,6 +110,9 @@ export function createFumaLedger(client: AgentUsageClient): UsageLedger {
             credits: BigInt(input.credits),
             inputTokens: input.inputTokens,
             outputTokens: input.outputTokens,
+            cacheReadTokens: input.cacheReadTokens,
+            cacheWriteTokens: input.cacheWriteTokens,
+            reasoningTokens: input.reasoningTokens,
           });
         }),
       );
@@ -191,6 +200,12 @@ async function openHold(tx: Orm, input: AdmitInput): Promise<void> {
       agent: input.agent,
       userMessageId: input.userMessageId,
       trigger: input.trigger,
+      modelId: input.modelId ?? null,
+      provider: input.provider ?? null,
+      pricingVersion: input.quote.pricingVersion ?? null,
+      metadata: input.quote.metadata
+        ? JSON.stringify(input.quote.metadata)
+        : null,
       status: "pending",
       active: true,
       reservedCredits: BigInt(input.quote.hold),
@@ -215,7 +230,21 @@ async function openHold(tx: Orm, input: AdmitInput): Promise<void> {
         b("status", "=", "settled"),
       ),
   });
-  if (settled) throw usageError("TURN_SETTLED", "This turn already settled.");
+  // Read live history first. A pruning transaction atomically moves the
+  // replay guard from that history into the compact table.
+  const previousSettlement =
+    settled ??
+    (await tx.findFirst("usageSettledTurn", {
+      select: ["id"],
+      where: (b) =>
+        b.and(
+          b("subjectId", "=", input.subjectId),
+          b("agent", "=", input.agent),
+          b("userMessageId", "=", input.userMessageId),
+        ),
+    }));
+  if (previousSettlement)
+    throw usageError("TURN_SETTLED", "This turn already settled.");
 }
 
 async function reserveBudget(
@@ -264,6 +293,9 @@ type Outcome =
       credits: bigint;
       inputTokens?: number;
       outputTokens?: number;
+      cacheReadTokens?: number;
+      cacheWriteTokens?: number;
+      reasoningTokens?: number;
     }
   | { reason: "release" }
   | {
@@ -302,6 +334,14 @@ async function closeHold(tx: Orm, key: TurnKey, outcome: Outcome) {
           usage?.inputTokens == null ? null : BigInt(usage.inputTokens),
         outputTokens:
           usage?.outputTokens == null ? null : BigInt(usage.outputTokens),
+        cacheReadTokens:
+          usage?.cacheReadTokens == null ? null : BigInt(usage.cacheReadTokens),
+        cacheWriteTokens:
+          usage?.cacheWriteTokens == null
+            ? null
+            : BigInt(usage.cacheWriteTokens),
+        reasoningTokens:
+          usage?.reasoningTokens == null ? null : BigInt(usage.reasoningTokens),
       },
     })
     .forceReturning();

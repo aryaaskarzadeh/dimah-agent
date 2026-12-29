@@ -13,7 +13,7 @@ icon: Waypoints
 
 ## Before the model runs
 
-1. The server checks the caller, agent name, and turn ID. For HTTP it also validates the messages.
+1. The server checks the caller, agent name, and turn ID. For HTTP it validates messages and runs any [history preparation](/docs/handler).
 2. Plugins run `admit` in order. With [usage](/docs/usage), every budget must cover its reservation.
 3. `connect` loads tools for the caller. The server keeps only the names returned by [`policy`](/docs/tools).
 4. Plugins run `beforeProvider`. The usage plugin marks the reservation as `liable`.
@@ -27,8 +27,8 @@ limit is eight steps.
 ## When the turn ends
 
 The server passes total token usage to `settle` and closes the tool connection.
-A chat receives a UI message stream. A job receives `{ text, usage }`.
+A chat receives a UI message stream. A job receives `{ attemptId, text, usage }`.
 
 If tool setup fails, the usage plugin releases the pending reservation.
-If the stream stops early, the charge depends on which steps finished.
+If a stream or job stops early, the charge depends on which steps finished.
 See [holds and retries](/docs/usage/holds).

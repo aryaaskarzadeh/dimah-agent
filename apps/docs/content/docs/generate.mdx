@@ -12,14 +12,15 @@ export async function summarize(job: {
   userId: string;
   transcript: string;
 }) {
-  const { text, usage } = await agents.api.generate({
+  const { attemptId, text, usage } = await agents.api.generate({
     agent: "support",
     subject: { id: job.userId },
     prompt: "Summarize this ticket:\n" + job.transcript,
     idempotencyKey: job.id,
+    abortSignal: AbortSignal.timeout(30000),
   });
 
-  return { summary: text, tokens: usage.totalTokens };
+  return { attemptId, summary: text, tokens: usage.totalTokens };
 }
 ```
 
@@ -28,12 +29,19 @@ and applies the same [turn checks](/docs/turn) as a chat request.
 
 ## Input
 
-| Field            | Required value                                                      |
-| ---------------- | ------------------------------------------------------------------- |
-| `agent`          | A name defined on the server.                                       |
-| `subject`        | The caller with a nonempty `id` and any fields your callbacks need. |
-| `prompt`         | A string or an AI SDK `ModelMessage[]`.                             |
-| `idempotencyKey` | A nonempty string unique to the logical turn.                       |
+| Field            | Value                                                                     |
+| ---------------- | ------------------------------------------------------------------------- |
+| `agent`          | A name defined on the server.                                             |
+| `subject`        | The caller with a nonempty `id` and any fields your callbacks need.       |
+| `prompt`         | A string or a nonempty AI SDK `ModelMessage[]` without system roles.      |
+| `idempotencyKey` | A nonempty string unique to the logical turn.                             |
+| `abortSignal`    | Optional cancellation signal. The earliest signal or agent deadline wins. |
+
+Set system instructions on the agent. Invalid prompts fail before a reservation.
+Use `attemptId` to [inspect the reservation](/docs/usage/history). A cancelled
+job throws `TURN_ABORTED` or `TURN_TIMEOUT`. Cancellation before generation
+releases the hold. After generation starts, [completed steps](/docs/usage/holds)
+can still incur charges.
 
 ## Retries
 

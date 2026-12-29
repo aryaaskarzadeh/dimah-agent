@@ -10,6 +10,8 @@ import type { UsageOptions } from "@dimah-agent/usage";
 const pricing: Pick<UsageOptions, "quote" | "toCredits"> = {
   quote: ({ subject, agent }) => ({
     hold: 200,
+    pricingVersion: "support-v1",
+    metadata: { project: "helpdesk" },
     budgets: [
       { id: `user:${subject.id}`, limit: 10000 },
       { id: `agent:${agent}`, limit: 50000 },
@@ -29,16 +31,29 @@ user and also caps the total shared by everyone calling the same agent.
 cover the **full** 200 credits. If one falls short, the transaction rolls
 back and the server returns `QUOTA_EXCEEDED`.
 
-| Field     | Rule                                                              |
-| --------- | ----------------------------------------------------------------- |
-| `hold`    | Positive safe integer.                                            |
-| `budgets` | At least one entry.                                               |
-| `id`      | A valid [budget ID](/docs/usage/holds), unique within this quote. |
-| `limit`   | Nonnegative safe integer for that budget.                         |
+| Field            | Rule                                                                         |
+| ---------------- | ---------------------------------------------------------------------------- |
+| `hold`           | Positive safe integer.                                                       |
+| `budgets`        | At least one entry.                                                          |
+| `id`             | A valid [budget ID](/docs/usage/holds), unique within this quote.            |
+| `limit`          | Nonnegative safe integer for that budget.                                    |
+| `pricingVersion` | Optional rate identifier with the same constraints as a budget ID.           |
+| `metadata`       | Optional flat record of up to 16 string pairs and 2,048 UTF-8 bytes of JSON. |
+
+Metadata keys and values follow the same string rules as budget IDs.
+Use references such as job or project IDs. Keep credentials, prompts, and
+personal details out of metadata.
+
+Both callbacks receive `subject`, `agent`, `userMessageId`, `trigger`,
+`attemptId`, `modelId` and `provider`. A string model has no explicit
+provider. The ledger records the model configured at admission. If your
+`prepareStep` changes models, account for that in your pricing policy.
 
 ## Calculate the charge
 
-`toCredits({ subject, agent, usage })` receives token totals across steps.
+`toCredits({ usage, pricingVersion })` receives token totals across steps
+and the version chosen by this attempt's quote. Use that version to look up
+the rates in your app if they change while a turn is running.
 With the example rates, 60 input tokens and 20 output tokens cost 140
 credits. Settlement returns 60 credits to **each** budget.
 

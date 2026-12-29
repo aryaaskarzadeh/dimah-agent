@@ -22,8 +22,7 @@ If a pending hold expires during tool setup, the server stops the turn before
 calling the model. A late callback from that attempt cannot change a retry's
 reservation.
 
-If a stream is aborted,
-the plugin settles from completed steps that reported tokens. Without
+If a stream or job stops early, the plugin settles from completed steps that reported tokens. Without
 those totals, a liable hold remains open until [expiry cleanup](/docs/usage/budgets)
 keeps the full reservation.
 

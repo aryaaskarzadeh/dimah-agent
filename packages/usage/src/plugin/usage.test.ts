@@ -5,6 +5,100 @@ import { model, request } from "../test/chat";
 import { usage } from "./usage";
 
 describe("usage plugin", () => {
+  it.each([
+    { pricingVersion: " " },
+    { metadata: { job: "a".repeat(256) } },
+    {
+      metadata: Object.fromEntries(
+        Array.from({ length: 17 }, (_, index) => [String(index), "x"]),
+      ),
+    },
+    {
+      metadata: Object.fromEntries(
+        Array.from({ length: 5 }, (_, index) => [
+          String(index),
+          "آ".repeat(255),
+        ]),
+      ),
+    },
+  ])("rejects invalid quote metadata before reservation %#", async (fields) => {
+    const provider = model();
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: { support: { model: provider } },
+      plugins: [
+        usage({
+          ledger: createMemoryLedger(),
+          quote: () => ({
+            hold: 4,
+            budgets: [{ id: "a", limit: 100 }],
+            ...fields,
+          }),
+          toCredits: () => 1,
+          canReadBudget: () => false,
+        }),
+      ],
+    });
+    expect(await (await agents.handler(request("m"))).json()).toMatchObject({
+      code: "QUOTE_INVALID",
+      retryable: false,
+    });
+    expect(await agents.usage.listHolds()).toEqual({
+      holds: [],
+      nextCursor: null,
+    });
+    expect(provider.doStreamCalls).toHaveLength(0);
+  });
+
+  it("isolates overlapping quotes and limits inspection to server calls", async () => {
+    const waiting = Promise.withResolvers<void>();
+    const metadata = { project: "first" };
+    const agents = dimahAgent({
+      resolveSubject: () => ({ id: "arya" }),
+      agents: { support: { model: model(waiting.promise) } },
+      plugins: [
+        usage({
+          ledger: createMemoryLedger(),
+          quote: ({ userMessageId }) => ({
+            hold: 10,
+            budgets: [{ id: "a", limit: 100 }],
+            pricingVersion: userMessageId,
+            metadata,
+          }),
+          toCredits: ({ pricingVersion }) => (pricingVersion === "old" ? 1 : 7),
+          canReadBudget: () => true,
+        }),
+      ],
+    });
+    const first = await agents.handler(request("old"));
+    const id = first.headers.get("x-dimah-attempt-id") ?? "";
+    metadata.project = "later";
+    const snapshot = await agents.usage.getHold({ id });
+    expect(snapshot).toMatchObject({
+      status: "liable",
+      pricingVersion: "old",
+      metadata: { project: "first" },
+    });
+    snapshot?.expiresAt.setTime(0);
+    expect(await agents.usage.releaseExpired()).toEqual({
+      released: 0,
+      kept: 0,
+    });
+    const second = await agents.handler(request("new"));
+    waiting.resolve();
+    await Promise.all([first.text(), second.text()]);
+    expect(await agents.usage.getHold({ id })).toMatchObject({
+      settledCredits: 1,
+    });
+    expect(await agents.usage.summary({ budgetId: "a" })).toMatchObject({
+      settledCredits: 8,
+    });
+    expect(agents.routes.map(({ path }) => path)).toEqual([
+      "/api/agent/:agent",
+      "/api/agent/usage/budget",
+    ]);
+  });
+
   it.each([" ", "a\0b", "\ud800", "x".repeat(256)])(
     "rejects invalid keys before pricing or starting a model (%#)",
     async (key) => {

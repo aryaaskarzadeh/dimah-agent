@@ -55,6 +55,13 @@ export async function readChatBody(request: Request): Promise<ChatRequestBody> {
     throw agentError("INVALID_BODY", "The request messages are not valid.");
   }
 
+  if (messages.some((message) => message.role === "system")) {
+    throw agentError(
+      "INVALID_BODY",
+      "System messages are reserved for the server.",
+    );
+  }
+
   return {
     messages,
     trigger: trigger ?? "submit-message",

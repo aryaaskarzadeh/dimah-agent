@@ -1,3 +1,4 @@
+import type { HistoryApi } from "./history";
 import type { TurnTrigger } from "@dimah-agent/server";
 
 export interface BudgetQuote {
@@ -5,7 +6,11 @@ export interface BudgetQuote {
   limit: number;
 }
 
+export type UsageMetadata = Readonly<Record<string, string>>;
+
 export interface UsageQuote {
+  pricingVersion?: string;
+  metadata?: UsageMetadata;
   hold: number;
   budgets: readonly BudgetQuote[];
 }
@@ -19,6 +24,8 @@ export interface BudgetSnapshot {
 
 export interface AdmitInput extends TurnKey {
   trigger: TurnTrigger;
+  modelId?: string;
+  provider?: string;
   quote: UsageQuote;
   now: Date;
   pendingTtlMs: number;
@@ -28,9 +35,12 @@ export interface SettleInput extends TurnKey {
   credits: number;
   inputTokens?: number;
   outputTokens?: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+  reasoningTokens?: number;
 }
 
-export interface UsageLedger {
+export interface UsageLedger extends HistoryApi {
   admit(input: AdmitInput): Promise<void>;
   /** Replace the pending deadline with a liability deadline for this attempt. */
   markLiable(input: TurnKey, liableTtlMs: number): Promise<void>;

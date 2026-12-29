@@ -297,18 +297,24 @@ describe.each(testDatabases)("usage plugin on $name", (databaseFactory) => {
   it("settles api.generate and refuses a replay of the same key", async () => {
     const database = await databaseFactory.create();
     close = database.close;
+    const provider = model();
     const agents = dimahAgent({
       resolveSubject: () => ({ id: "arya" }),
-      agents: { support: { model: model() } },
+      agents: { support: { model: provider } },
       plugins: [
         usage({
           client: database.client,
           quote: () => ({
             hold: 80,
+            pricingVersion: "rates-a",
+            metadata: { job: "sync" },
             budgets: [{ id: "arya:month", limit: 100 }],
           }),
-          toCredits: ({ usage: tokens }) =>
-            (tokens.inputTokens ?? 0) + (tokens.outputTokens ?? 0) * 4,
+          toCredits: ({ usage: tokens, pricingVersion, modelId }) => {
+            expect(pricingVersion).toBe("rates-a");
+            expect(modelId).toBe(provider.modelId);
+            return (tokens.inputTokens ?? 0) + (tokens.outputTokens ?? 0) * 4;
+          },
           canReadBudget: () => true,
         }),
       ],
@@ -321,6 +327,21 @@ describe.each(testDatabases)("usage plugin on $name", (databaseFactory) => {
       idempotencyKey: "job-fuma-1",
     });
     expect(result.text).toBe("ok");
+    expect(await agents.usage.getHold({ id: result.attemptId })).toMatchObject({
+      provider: provider.provider,
+      modelId: provider.modelId,
+      metadata: { job: "sync" },
+      pricingVersion: "rates-a",
+      inputTokens: 4,
+      outputTokens: 1,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      reasoningTokens: 0,
+    });
+    expect(
+      await agents.usage.summary({ budgetId: "arya:month" }),
+    ).toMatchObject({ settledCredits: 8 });
+    expect((await agents.usage.listHolds()).holds).toHaveLength(1);
     await expect(
       agents.usage.budget({ id: "arya:month" }),
     ).resolves.toMatchObject({ used: 8 });

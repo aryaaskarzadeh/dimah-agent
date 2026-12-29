@@ -83,7 +83,7 @@ export const GET = agents.handler;
 - `handler(request) → Response`. better-call routes `POST {basePath}/:agent`. `basePath` defaults to `/api/agent`. The body must be `application/json` and at most `maxRequestBodySize` bytes (default 1 MiB). The endpoint sets `disableBody` and the handler reads the body itself. Messages are checked with the AI SDK `validateUIMessages`. The response is the AI SDK UI message stream, or a JSON error before any stream byte.
 - `agents.routes` lists the routes the handler serves at runtime.
 - `api.generate({ agent, subject, prompt, idempotencyKey })` is the in-process call for a job. It uses the same begin path as `handler`. A job must not fake a `Request` and must not call `streamText` on its own.
-- `agents.usage.budget({ id })` and `agents.usage.releaseExpired()` are the usage plugin's methods.
+- The usage plugin exposes `budget`, `releaseExpired`, `getHold`, `listHolds`, `summary` and `pruneHistory` in server code. Only `budget` has an HTTP route.
 - The browser stays on `useChat`.
 
 `connect` attaches the MCP credential. The library does not see a raw token and does not store one. `policy` returns the allow-list. The server deletes every other tool before the model call. `activeTools` alone is not enough: `prepareStep` can turn a tool back on in a later step. If the app supplies `prepareStep`, the server wraps it and intersects the allow-list on every step.
@@ -167,6 +167,15 @@ The first release targets schema `1.0.0`. Keep the schema version independent of
 - Store the amount once on the hold. Each link references both parents and records the budget limit at admission. Check the link count against `budget_count` before changing any balances. Acquire budget locks in the same order during reservation and settlement.
 - A new quote can change a budget's limit. It cannot change an earlier hold's recorded limit. Missing token counts stay null, and `close_reason` distinguishes a provider report, a pre-provider release and expiry.
 - Budget IDs are global to a ledger. The app scopes them to a tenant and time window as needed. Usage keys are nonblank, well-formed Unicode strings of up to 255 UTF-16 code units without NUL. Keep the original value across adapters.
+
+### Turn controls and retained history
+
+- Assign the attempt ID before admission and return it on job results, chat headers and turn errors. Report server errors by phase, including asynchronous settlement and cleanup. An error reporter cannot block execution.
+- Reject browser system messages. The app can rebuild trusted history in `prepareMessages` while preserving the original last user ID. Revalidate before reservation.
+- Apply `maxOutputTokens` per step and `timeoutMs` across the AI SDK call, combined with caller cancellation. Settle completed steps with reported usage when either entry point stops early.
+- Record the configured model and provider, app rate version, bounded string metadata and reported cache and reasoning tokens. Pass the quoted pricing version to settlement. App callbacks own prices. Keep chat content out of the ledger.
+- Index history by creation time and attempt ID, including budget membership. Report only retained attempts. The balance remains authoritative.
+- Pruning is explicit, bounded and based on close time. Remove links and closed attempts together and keep one durable replay key per distinct settled turn. Check live history before compact keys so a concurrent prune cannot allow a second charge.
 
 ## Build
 

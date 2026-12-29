@@ -11,8 +11,12 @@ export const USAGE_ERROR_STATUS = {
 
 export type UsageErrorCode = keyof typeof USAGE_ERROR_STATUS;
 
-export function usageError(code: UsageErrorCode, message?: string): AgentError {
-  return new AgentError(code, USAGE_ERROR_STATUS[code], message);
+export function usageError(
+  code: UsageErrorCode,
+  message?: string,
+  cause?: unknown,
+): AgentError {
+  return new AgentError(code, USAGE_ERROR_STATUS[code], message, { cause });
 }
 
 /** Credits are non-negative safe integers. */

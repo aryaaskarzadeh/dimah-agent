@@ -1,5 +1,6 @@
 import {
   convertToModelMessages,
+  validateUIMessages,
   createUIMessageStreamResponse,
   generateText,
   isStepCount,
@@ -18,6 +19,8 @@ import type {
   TurnContext,
   TurnTrigger,
 } from "../plugin/types";
+import type { Attempt } from "./attempt";
+import { agentError } from "../error";
 import { finishHooks } from "./hooks";
 import { filterTools, wrapPrepareStep } from "./tools";
 
@@ -26,6 +29,18 @@ export interface AgentDefinition<Subject extends AgentSubject = AgentSubject> {
   instructions?: string;
   /** Tool-loop ceiling. Defaults to 8. The AI SDK default stops after one step. */
   maxSteps?: number;
+  /** Per model step, across both entry points. */
+  maxOutputTokens?: number;
+  /** Cooperative deadline across the model call and its tool loop. */
+  timeoutMs?: number;
+  /** Chat only. Return trusted history ending in the same user turn. */
+  prepareMessages?: (ctx: {
+    messages: UIMessage[];
+    subject: Subject;
+    agent: string;
+    request: Request;
+    trigger: StreamInput["trigger"];
+  }) => UIMessage[] | Promise<UIMessage[]>;
   connect?: (ctx: {
     subject: Subject;
     agent: string;
@@ -48,6 +63,7 @@ export interface AgentPolicy {
 }
 
 interface BeginInput<Subject extends AgentSubject> {
+  attempt: Attempt<Subject>;
   subject: Subject;
   agentName: string;
   agent: AgentDefinition<Subject>;
@@ -70,6 +86,7 @@ interface GenerateInput {
 }
 
 export interface GenerateOutcome {
+  attemptId: string;
   text: string;
   usage: LanguageModelUsage;
 }
@@ -83,114 +100,192 @@ export function begin<Subject extends AgentSubject>(
 export async function begin<Subject extends AgentSubject>(
   input: BeginInput<Subject> & (StreamInput | GenerateInput),
 ): Promise<Response | GenerateOutcome> {
+  const { agent, attempt } = input;
+  const { model } = agent;
   const ctx: TurnContext<Subject> = {
-    attemptId: crypto.randomUUID(),
+    attemptId: attempt.id,
     subject: input.subject,
     agent: input.agentName,
+    modelId: typeof model === "string" ? model : model.modelId,
+    provider: typeof model === "string" ? undefined : model.provider,
     userMessageId: input.userMessageId,
     trigger: input.trigger,
     request: input.request,
   };
 
   const admitted: AgentPlugin<Subject>[] = [];
+  const completed: { usage: LanguageModelUsage }[] = [];
   let started = false;
   let connection: AgentConnection | undefined;
-
   let finished = false;
-  const finish = async (usage?: LanguageModelUsage | null) => {
+
+  // If generate succeeded, surface its first settlement failure to the job.
+  // Streaming and cleanup failures are observable even after a response or denial.
+  const finish = async (
+    usage?: LanguageModelUsage | null,
+    propagate = false,
+  ) => {
     if (finished) return;
     finished = true;
+    const outcome = usage ?? (started ? "abandon" : "release");
+    const phase = typeof outcome === "string" ? outcome : "settle";
+    let failure: { error: unknown; pluginId: string } | undefined;
     try {
-      await finishHooks(
-        admitted,
-        ctx,
-        usage ?? (started ? "abandon" : "release"),
-      );
+      await finishHooks(admitted, ctx, outcome, (error, pluginId) => {
+        if (propagate && !failure) failure = { error, pluginId };
+        else attempt.report(error, phase, pluginId);
+      });
     } finally {
       try {
         await connection?.close?.();
-      } catch {
-        // Closing MCP must not hide the turn result.
+      } catch (error) {
+        attempt.report(error, "close");
       }
+    }
+    if (failure) {
+      attempt.phase = phase;
+      attempt.pluginId = failure.pluginId;
+      throw failure.error;
     }
   };
 
   try {
-    input.request?.signal.throwIfAborted();
-    for (const plugin of input.plugins) {
-      await plugin.hooks?.admit?.(ctx);
-      admitted.push(plugin);
+    attempt.signal?.throwIfAborted();
+    let messages = input.mode === "stream" ? input.messages : undefined;
+    if (input.mode === "stream" && agent.prepareMessages) {
+      attempt.phase = "prepareMessages";
+      const prepared = await agent.prepareMessages({
+        messages: input.messages,
+        subject: input.subject,
+        agent: input.agentName,
+        request: input.request,
+        trigger: input.trigger,
+      });
+      messages = await validateUIMessages({ messages: prepared });
+      if (
+        messages.findLast(({ role }) => role === "user")?.id !==
+        input.userMessageId
+      ) {
+        throw agentError(
+          "CONFIGURATION_ERROR",
+          "Prepared messages must preserve the user message ID.",
+        );
+      }
     }
 
-    connection = input.agent.connect
-      ? await input.agent.connect({
+    attempt.phase = "admit";
+    for (const plugin of input.plugins) {
+      attempt.signal?.throwIfAborted();
+      attempt.pluginId = plugin.id;
+      await plugin.hooks?.admit?.(ctx);
+      admitted.push(plugin);
+      attempt.pluginId = undefined;
+    }
+
+    attempt.signal?.throwIfAborted();
+    attempt.phase = "connect";
+    connection = agent.connect
+      ? await agent.connect({
           subject: input.subject,
           agent: input.agentName,
           request: input.request,
         })
       : { tools: {} };
 
-    const policy = input.agent.policy
-      ? await input.agent.policy({
+    attempt.phase = "policy";
+    const policy = agent.policy
+      ? await agent.policy({
           subject: input.subject,
           agent: input.agentName,
         })
       : { tools: [] };
     const tools = filterTools(connection.tools, policy.tools);
     const allow = Object.keys(tools);
-    const prepareStep = wrapPrepareStep(allow, input.agent.prepareStep);
-    const stopWhen = isStepCount(input.agent.maxSteps ?? 8);
-
+    attempt.phase = "prepareMessages";
     const prompt =
-      input.mode === "stream"
-        ? { messages: await convertToModelMessages(input.messages) }
-        : { prompt: input.prompt };
+      input.mode === "generate"
+        ? { prompt: input.prompt }
+        : {
+            messages: await convertToModelMessages(messages ?? input.messages),
+          };
+
+    attempt.phase = "beforeProvider";
+    for (const plugin of admitted) {
+      attempt.signal?.throwIfAborted();
+      attempt.pluginId = plugin.id;
+      await plugin.hooks?.beforeProvider?.(ctx);
+      attempt.pluginId = undefined;
+    }
+    attempt.signal?.throwIfAborted();
+    if (agent.timeoutMs !== undefined) {
+      const timeout = AbortSignal.timeout(agent.timeoutMs);
+      attempt.signal = attempt.signal
+        ? AbortSignal.any([attempt.signal, timeout])
+        : timeout;
+    }
     const settings = {
       ...prompt,
-      model: input.agent.model,
-      instructions: input.agent.instructions,
+      model,
+      instructions: agent.instructions,
+      // Incoming chat system messages were rejected before the app hook.
+      allowSystemInMessages: input.mode === "stream" && !!agent.prepareMessages,
       tools,
       activeTools: allow,
-      prepareStep,
-      stopWhen,
+      prepareStep: wrapPrepareStep(allow, agent.prepareStep),
+      stopWhen: isStepCount(agent.maxSteps ?? 8),
+      maxOutputTokens: agent.maxOutputTokens,
+      abortSignal: attempt.signal,
+      onStepEnd: ({ usage }: { usage: LanguageModelUsage }) => {
+        completed.push({ usage });
+      },
     };
-    input.request?.signal.throwIfAborted();
-    for (const plugin of admitted) await plugin.hooks?.beforeProvider?.(ctx);
-    input.request?.signal.throwIfAborted();
+    attempt.phase = "provider";
     started = true;
-
     if (input.mode === "generate") {
       const result = await generateText(settings);
-      await finish(result.usage);
-      return { text: result.text, usage: result.usage };
+      await finish(result.usage, true);
+      return { attemptId: attempt.id, text: result.text, usage: result.usage };
     }
 
+    let reported = false;
+    const reportStreamFailure = (error: unknown) => {
+      if (!reported) attempt.report(error, "provider");
+      reported = true;
+    };
     const result = streamText({
       ...settings,
-      abortSignal: input.request.signal,
       onEnd: (event) =>
         finish(
           event.finishReason === "error"
             ? usageFromSteps(event.steps)
             : event.usage,
         ),
-      onAbort: (event) => finish(usageFromSteps(event.steps)),
-      onError: () => {
-        // An error part can precede a final usage event. Wait for the stream.
+      onAbort: (event) => {
+        reportStreamFailure(event.reason);
+        return finish(usageFromSteps(event.steps));
       },
+      // An error part can precede a final usage event.
+      onError: ({ error }) => reportStreamFailure(error),
+      onStepError: ({ error }) => reportStreamFailure(error),
     });
 
     const response = createUIMessageStreamResponse({
-      stream: toUIMessageStream({ stream: result.stream }),
+      stream: toUIMessageStream({
+        stream: result.stream,
+        redactToolErrors: true,
+        onError: () => "The turn failed.",
+      }),
+      headers: { "x-dimah-attempt-id": attempt.id },
     });
     // Keep consuming if the HTTP reader disconnects. An empty or failed
     // stream can close without either onEnd or onAbort.
-    void Promise.resolve(result.consumeStream())
-      .finally(() => finish())
-      .catch(() => undefined);
+    void Promise.resolve(result.consumeStream({ onError: reportStreamFailure }))
+      .catch(reportStreamFailure)
+      .then(() => finish(usageFromSteps(completed)))
+      .catch(reportStreamFailure);
     return response;
   } catch (error) {
-    await finish();
+    await finish(usageFromSteps(completed));
     throw error;
   }
 }

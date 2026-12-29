@@ -12,6 +12,9 @@ export type TurnTrigger = "submit-message" | "regenerate-message" | "generate";
 export interface TurnContext<Subject extends AgentSubject = AgentSubject> {
   /** Unique to this attempt, even when the caller retries the same message. */
   readonly attemptId: string;
+  /** Model configured for this turn. A string model has no explicit provider. */
+  readonly modelId?: string;
+  readonly provider?: string;
   subject: Subject;
   agent: string;
   userMessageId: string;

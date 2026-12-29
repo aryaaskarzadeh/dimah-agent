@@ -4,6 +4,7 @@ import { publicRoutes, type AgentRoute } from "./http/routes";
 import { applyPlugins } from "./plugin/apply-plugins";
 import type { AgentPlugin, AgentSubject, PluginApis } from "./plugin/types";
 import { DEFAULT_MAX_REQUEST_BODY_SIZE } from "./http/body";
+import type { ErrorHandler } from "./turn/attempt";
 import type { AgentDefinition, GenerateOutcome } from "./turn/begin";
 
 export interface DimahAgentOptions<
@@ -15,6 +16,8 @@ export interface DimahAgentOptions<
   }) => Promise<Subject | null> | Subject | null;
   agents: Record<string, AgentDefinition<Subject>>;
   plugins?: Plugins;
+  /** Server-side only. Reporting failures cannot block a turn. */
+  onError?: ErrorHandler<Subject>;
   /** Chat body cap in bytes. Defaults to 1 MiB. */
   maxRequestBodySize?: number;
   /** Path the handler is mounted on. Defaults to `/api/agent`. */
@@ -43,14 +46,19 @@ export function dimahAgent<
   const plugins = [...(options.plugins ?? [])];
   const applied = applyPlugins(plugins);
   const agents = new Map(Object.entries(options.agents));
-  for (const [name, { maxSteps }] of agents) {
-    if (
-      maxSteps !== undefined &&
-      (!Number.isSafeInteger(maxSteps) || maxSteps < 1)
-    ) {
-      throw new RangeError(
-        `maxSteps for "${name}" must be a positive integer.`,
-      );
+  for (const [name, agent] of agents) {
+    for (const key of ["maxSteps", "maxOutputTokens", "timeoutMs"] as const) {
+      const value = agent[key];
+      if (
+        value !== undefined &&
+        (!Number.isSafeInteger(value) ||
+          value < 1 ||
+          (key === "timeoutMs" && value > 2_147_483_647))
+      ) {
+        throw new RangeError(
+          `${key} for "${name}" must be a positive integer${key === "timeoutMs" ? " up to 2147483647" : ""}.`,
+        );
+      }
     }
   }
   const maxRequestBodySize =
@@ -63,6 +71,7 @@ export function dimahAgent<
   return {
     handler: createAgentRouter({
       basePath,
+      onError: options.onError,
       resolveSubject: options.resolveSubject,
       agents,
       plugins,
@@ -71,7 +80,7 @@ export function dimahAgent<
     }),
     routes: publicRoutes(basePath, applied.routes),
     api: {
-      generate: createGenerate({ agents, plugins }),
+      generate: createGenerate({ agents, plugins, onError: options.onError }),
     },
     $ERROR_CODES: applied.errorCodes,
     ...applied.apis,

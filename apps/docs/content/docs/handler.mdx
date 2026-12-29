@@ -45,10 +45,35 @@ send the session credentials your app reads in `resolveSubject`.
 The top-level `id` identifies a chat, which can contain many turns.
 `resume-stream` returns `409 STREAM_NOT_RESUMABLE`.
 
+## Trusted history
+
+```ts
+const support = {
+  model,
+  instructions: "Answer from the support handbook.",
+  async prepareMessages({ messages, subject }) {
+    const current = messages.findLast((message) => message.role === "user")!;
+    const history = await loadHistoryForUser(subject.id, current.id);
+    return [...history, current];
+  },
+} satisfies AgentDefinition;
+```
+
+Import `AgentDefinition` from `@dimah-agent/server`. The app's
+`loadHistoryForUser` checks ownership and loads the preceding messages.
+The server rejects browser messages with the `system` role before calling
+this hook. By default it forwards the other validated messages. Treat
+browser-supplied assistant messages, tool results and metadata as untrusted.
+
+The hook also receives `agent`, `trigger` and `request`. It can supply trusted
+system context. Its result must pass UI message validation and preserve
+the last user message ID. A failed check stops admission. Jobs skip this hook.
+
 ## Response
 
-A successful response streams directly to `useChat`. Before streaming, the
-handler can return [a JSON error](/docs/errors). Check `response.ok` before
+A successful response streams directly to `useChat`. Its `x-dimah-attempt-id`
+header identifies this attempt in [usage history](/docs/usage/history).
+Before streaming, the handler can return [a JSON error](/docs/errors). Check `response.ok` before
 reading the stream in a custom client.
 
 ## Custom path

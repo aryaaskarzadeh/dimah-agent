@@ -6,10 +6,10 @@ export async function finishHooks<Subject extends AgentSubject>(
   plugins: readonly AgentPlugin<Subject>[],
   ctx: TurnContext<Subject>,
   outcome: "release" | "abandon" | LanguageModelUsage,
+  onFailure: (error: unknown, pluginId: string) => void,
 ): Promise<void> {
   const list = typeof outcome === "string" ? plugins.toReversed() : plugins;
-  let failure: { error: unknown } | undefined;
-  for (const { hooks } of list) {
+  for (const { id, hooks } of list) {
     try {
       if (typeof outcome === "string") {
         await hooks?.[outcome]?.(ctx);
@@ -17,8 +17,7 @@ export async function finishHooks<Subject extends AgentSubject>(
         await hooks?.settle?.({ ...ctx, usage: outcome });
       }
     } catch (error) {
-      failure ??= { error };
+      onFailure(error, id);
     }
   }
-  if (failure) throw failure.error;
 }

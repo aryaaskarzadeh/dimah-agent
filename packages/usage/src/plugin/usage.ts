@@ -12,11 +12,13 @@ import {
 import { createFumaLedger } from "../store/fuma-ledger";
 import type { AgentUsageClient } from "../fuma-db";
 import { assertTurnIds, isUsageId } from "../schema/identifiers";
+import { tokenFields, type HistoryApi } from "../store/history";
 import type {
   BudgetSnapshot,
   TurnKey,
   UsageLedger,
   UsageQuote,
+  UsageMetadata,
 } from "../store/ledger";
 import { usageEndpoints } from "./endpoints";
 
@@ -27,17 +29,26 @@ type UsageStore =
   | { client: AgentUsageClient; ledger?: never }
   | { client?: never; ledger: UsageLedger };
 
+type PricingContext<Subject extends AgentSubject> = Pick<
+  TurnContext<Subject>,
+  | "agent"
+  | "subject"
+  | "attemptId"
+  | "trigger"
+  | "userMessageId"
+  | "modelId"
+  | "provider"
+>;
+
 export type UsageOptions<Subject extends AgentSubject = AgentSubject> =
   UsageStore & {
-    toCredits: (input: {
-      agent: string;
-      subject: Subject;
-      usage: SettleContext<Subject>["usage"];
-    }) => number | Promise<number>;
-    quote: (input: {
-      agent: string;
-      subject: Subject;
-    }) => UsageQuote | Promise<UsageQuote>;
+    toCredits: (
+      input: PricingContext<Subject> & {
+        pricingVersion?: string;
+        usage: SettleContext<Subject>["usage"];
+      },
+    ) => number | Promise<number>;
+    quote: (input: PricingContext<Subject>) => UsageQuote | Promise<UsageQuote>;
     pendingTtlMs?: number;
     liableTtlMs?: number;
     /**
@@ -50,7 +61,7 @@ export type UsageOptions<Subject extends AgentSubject = AgentSubject> =
     }) => boolean | Promise<boolean>;
   };
 
-export interface UsageApi {
+export interface UsageApi extends HistoryApi {
   budget: (input: { id: string }) => Promise<BudgetSnapshot>;
   releaseExpired: (input?: { now?: Date }) => Promise<{
     released: number;
@@ -85,7 +96,15 @@ export function usage<Subject extends AgentSubject = AgentSubject>(
   }
   const ledger = options.ledger ?? createFumaLedger(options.client);
 
+  // Bind the rate card chosen at admission to this attempt, including
+  // overlapping jobs using different prices for the same subject.
+  const pricing = new Map<string, string>();
+
   const api: UsageApi = {
+    getHold: (input) => ledger.getHold(input),
+    listHolds: (input) => ledger.listHolds(input),
+    summary: (input) => ledger.summary(input),
+    pruneHistory: (input) => ledger.pruneHistory(input),
     async budget({ id }) {
       if (!isUsageId(id)) throw new RangeError("Invalid budget id.");
       return ledger.budget(id);
@@ -111,35 +130,40 @@ export function usage<Subject extends AgentSubject = AgentSubject>(
     hooks: {
       async admit(ctx) {
         assertTurnIds(ctx);
-        const quote = validateQuote(
-          await options.quote({
-            agent: ctx.agent,
-            subject: ctx.subject,
-          }),
-        );
+        const quote = validateQuote(await options.quote(pricingContext(ctx)));
         await ledger.admit({
           ...reservation(ctx),
           trigger: ctx.trigger,
+          provider: ctx.provider,
+          modelId: ctx.modelId,
           quote,
           now: new Date(),
           pendingTtlMs,
         });
+        if (quote.pricingVersion)
+          pricing.set(ctx.attemptId, quote.pricingVersion);
       },
       async beforeProvider(ctx) {
         await ledger.markLiable(reservation(ctx), liableTtlMs);
       },
       async settle(ctx) {
-        const { inputTokens, outputTokens } = ctx.usage;
-        if (inputTokens !== undefined) {
-          assertCredits(inputTokens, "inputTokens");
-        }
-        if (outputTokens !== undefined) {
-          assertCredits(outputTokens, "outputTokens");
+        const pricingVersion = pricing.get(ctx.attemptId);
+        pricing.delete(ctx.attemptId);
+        const tokens = {
+          inputTokens: ctx.usage.inputTokens,
+          outputTokens: ctx.usage.outputTokens,
+          cacheReadTokens: ctx.usage.inputTokenDetails.cacheReadTokens,
+          cacheWriteTokens: ctx.usage.inputTokenDetails.cacheWriteTokens,
+          reasoningTokens: ctx.usage.outputTokenDetails.reasoningTokens,
+        };
+        for (const field of tokenFields) {
+          const value = tokens[field];
+          if (value !== undefined) assertCredits(value, field);
         }
         const credits = assertCredits(
           await options.toCredits({
-            agent: ctx.agent,
-            subject: ctx.subject,
+            ...pricingContext(ctx),
+            pricingVersion,
             usage: ctx.usage,
           }),
           "toCredits",
@@ -147,17 +171,38 @@ export function usage<Subject extends AgentSubject = AgentSubject>(
         await ledger.settle({
           ...reservation(ctx),
           credits,
-          inputTokens,
-          outputTokens,
+          ...tokens,
         });
       },
       async release(ctx) {
+        pricing.delete(ctx.attemptId);
         await ledger.release(reservation(ctx));
       },
       async abandon(ctx) {
+        pricing.delete(ctx.attemptId);
         await ledger.abandon(reservation(ctx));
       },
     },
+  };
+}
+
+function pricingContext<Subject extends AgentSubject>({
+  agent,
+  subject,
+  attemptId,
+  trigger,
+  userMessageId,
+  provider,
+  modelId,
+}: TurnContext<Subject>): PricingContext<Subject> {
+  return {
+    agent,
+    subject,
+    attemptId,
+    trigger,
+    userMessageId,
+    provider,
+    modelId,
   };
 }
 
@@ -192,5 +237,44 @@ function validateQuote(quote: UsageQuote): UsageQuote {
     seen.add(id);
     budgets.push({ id, limit: assertCredits(budget.limit, "limit") });
   }
-  return { hold, budgets };
+  const pricingVersion = quote.pricingVersion;
+  if (pricingVersion !== undefined && !isUsageId(pricingVersion)) {
+    throw usageError("QUOTE_INVALID", "Invalid pricing version.");
+  }
+  return {
+    hold,
+    budgets,
+    pricingVersion,
+    metadata: validateMetadata(quote.metadata),
+  };
+}
+
+function validateMetadata(
+  value: UsageMetadata | undefined,
+): UsageMetadata | undefined {
+  if (value === undefined) return;
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    (Object.getPrototypeOf(value) !== Object.prototype &&
+      Object.getPrototypeOf(value) !== null)
+  ) {
+    throw usageError("QUOTE_INVALID", "Metadata must be a string record.");
+  }
+  const entries = Object.entries(value);
+  if (
+    entries.length > 16 ||
+    entries.some(([key, item]) => !isUsageId(key) || !isUsageId(item))
+  ) {
+    throw usageError(
+      "QUOTE_INVALID",
+      "Metadata accepts up to 16 short string pairs.",
+    );
+  }
+  const metadata = Object.fromEntries(entries);
+  if (Buffer.byteLength(JSON.stringify(metadata)) > 2048) {
+    throw usageError("QUOTE_INVALID", "Metadata exceeds 2048 bytes.");
+  }
+  return metadata;
 }

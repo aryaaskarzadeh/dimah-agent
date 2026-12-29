@@ -26,14 +26,20 @@ export const WHEN = {
   UNSUPPORTED_MEDIA_TYPE: "The request needs `Content-Type: application/json`.",
   METHOD_NOT_ALLOWED: "The route does not accept this HTTP method.",
   STREAM_NOT_RESUMABLE: "The client requested `resume-stream`.",
-  INTERNAL_ERROR: "An unexpected error occurred before streaming.",
+  PROVIDER_ERROR: "The model call failed.",
+  TURN_TIMEOUT: "The deadline for a turn elapsed.",
+  TURN_ABORTED: "The caller cancelled the turn.",
+  CONFIGURATION_ERROR:
+    "The model settings, prepared messages, or tool policy are invalid.",
+  SETTLEMENT_FAILED: "A settlement hook failed after generation.",
+  INTERNAL_ERROR: "An unexpected error occurred while processing the request.",
   QUOTA_EXCEEDED: "A budget cannot cover the full hold.",
   TURN_IN_PROGRESS: "A turn with the same key is still open.",
   TURN_SETTLED: "The ledger already settled this turn.",
   STORE_UNAVAILABLE:
     "The ledger operation failed or the schema version differs.",
   QUOTE_INVALID:
-    "Check the credit amounts, budget IDs, token counts, and return value of `toCredits`.",
+    "Check the quote, metadata, pricing version, token counts, and return value of `toCredits`.",
   FORBIDDEN: "`canReadBudget` denied this budget read.",
 } satisfies Record<ErrorCode, string>;
 

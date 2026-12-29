@@ -1,4 +1,5 @@
 import { asNumber, usageError } from "./credits";
+import { historyApi, tokenFields, type HoldSnapshot } from "./history";
 import { turnKey, type TurnKey, type UsageLedger } from "./ledger";
 
 interface BudgetRow {
@@ -6,44 +7,97 @@ interface BudgetRow {
   limit: number;
 }
 
-interface HoldRow {
-  id: string;
-  reserved: number;
-  budgets: BudgetRow[];
-  expiresAt: number;
-  liable: boolean;
-}
-
 /**
- * Test ledger. Each operation runs synchronously through the last map update,
+ * Test ledger. Each write runs synchronously through the last map update,
  * so another turn cannot observe a partly applied reservation.
  */
 export function createMemoryLedger(): UsageLedger {
   const budgets = new Map<string, BudgetRow>();
-  const holds = new Map<string, HoldRow>();
+  const open = new Map<string, HoldSnapshot>();
+  const history = new Map<string, HoldSnapshot>();
   const settled = new Set<string>();
 
   function openHold(input: TurnKey) {
-    const hold = holds.get(turnKey(input));
+    const hold = open.get(turnKey(input));
     return hold?.id === input.holdId ? hold : undefined;
   }
 
-  function refund(key: string, hold: HoldRow) {
-    for (const budget of hold.budgets) budget.used -= hold.reserved;
-    holds.delete(key);
+  function close(
+    key: string,
+    hold: HoldSnapshot,
+    reason: "release" | "usage" | "expired",
+    now: Date,
+    credits: number | null,
+  ) {
+    const updates = hold.budgets.map(({ id }) => {
+      const row = budgets.get(id);
+      if (!row) throw usageError("STORE_UNAVAILABLE");
+      return {
+        row,
+        used: asNumber(row.used - hold.reservedCredits + (credits ?? 0)),
+      };
+    });
+    for (const { row, used } of updates) row.used = used;
+    if (credits !== null) settled.add(key);
+    open.delete(key);
+    hold.settledCredits = credits;
+    hold.status = credits === null ? "released" : "settled";
+    hold.closedAt = new Date(now);
+    hold.closeReason = reason;
+  }
+
+  function rows(ids: string[]) {
+    return ids.flatMap((id) => history.get(id) ?? []);
   }
 
   return {
+    ...historyApi({
+      async positions({ status, budgetId, from, to }, after, limit) {
+        return [...history.values()]
+          .filter(
+            (row) =>
+              (!status || row.status === status) &&
+              (!budgetId || row.budgets.some(({ id }) => id === budgetId)) &&
+              (!from || row.createdAt >= from) &&
+              (!to || row.createdAt < to) &&
+              (!after ||
+                row.createdAt < after.createdAt ||
+                (+row.createdAt === +after.createdAt && row.id < after.id)),
+          )
+          .sort((a, b) => +b.createdAt - +a.createdAt || (a.id < b.id ? 1 : -1))
+          .slice(0, limit);
+      },
+      async read(ids, status) {
+        return structuredClone(
+          rows(ids).filter((row) => !status || row.status === status),
+        );
+      },
+      async metrics(ids) {
+        return rows(ids);
+      },
+      async prune(before, limit) {
+        const closed = [...history.values()]
+          .filter((row) => row.closedAt && row.closedAt < before)
+          .sort(
+            (a, b) =>
+              Number(a.closedAt) - Number(b.closedAt) || (a.id < b.id ? -1 : 1),
+          )
+          .slice(0, limit);
+        for (const row of closed) history.delete(row.id);
+        return closed.length;
+      },
+    }),
+
     async admit(input) {
       const key = turnKey(input);
-      if (holds.has(key)) {
+      if (open.has(key)) {
         throw usageError("TURN_IN_PROGRESS", "This turn is already running.");
       }
       if (input.trigger !== "regenerate-message" && settled.has(key)) {
         throw usageError("TURN_SETTLED", "This turn already settled.");
       }
 
-      const { hold, budgets: limits } = input.quote;
+      const { hold, budgets: limits, metadata, pricingVersion } = input.quote;
       for (const { id, limit } of limits) {
         if ((budgets.get(id)?.used ?? 0) > limit - hold) {
           throw usageError(
@@ -52,48 +106,61 @@ export function createMemoryLedger(): UsageLedger {
           );
         }
       }
-      const rows = limits.map(({ id, limit }) => {
-        const row = budgets.get(id) ?? { used: 0, limit };
-        row.used += hold;
-        row.limit = limit;
-        budgets.set(id, row);
-        return row;
-      });
-      holds.set(key, {
+      const row: HoldSnapshot = {
         id: input.holdId,
-        reserved: hold,
-        budgets: rows,
-        liable: false,
-        expiresAt: input.now.getTime() + input.pendingTtlMs,
-      });
+        agent: input.agent,
+        subjectId: input.subjectId,
+        userMessageId: input.userMessageId,
+        trigger: input.trigger,
+        modelId: input.modelId ?? null,
+        provider: input.provider ?? null,
+        pricingVersion: pricingVersion ?? null,
+        metadata: structuredClone(metadata ?? null),
+        status: "pending",
+        reservedCredits: hold,
+        settledCredits: null,
+        budgets: structuredClone([...limits]).sort((a, b) =>
+          a.id < b.id ? -1 : 1,
+        ),
+        createdAt: new Date(input.now),
+        expiresAt: new Date(input.now.getTime() + input.pendingTtlMs),
+        liableAt: null,
+        closedAt: null,
+        closeReason: null,
+        inputTokens: null,
+        outputTokens: null,
+        cacheReadTokens: null,
+        cacheWriteTokens: null,
+        reasoningTokens: null,
+      };
+      for (const { id, limit } of limits) {
+        budgets.set(id, { used: (budgets.get(id)?.used ?? 0) + hold, limit });
+      }
+      open.set(key, row);
+      history.set(row.id, row);
     },
 
     async markLiable(input, liableTtlMs) {
       const hold = openHold(input);
-      const now = Date.now();
-      if (!hold || hold.liable || hold.expiresAt <= now) {
+      const now = new Date();
+      if (!hold || hold.status !== "pending" || hold.expiresAt <= now) {
         throw usageError("STORE_UNAVAILABLE", "The hold is not pending.");
       }
-      hold.liable = true;
-      hold.expiresAt = now + liableTtlMs;
+      hold.status = "liable";
+      hold.liableAt = now;
+      hold.expiresAt = new Date(now.getTime() + liableTtlMs);
     },
 
     async settle(input) {
       const hold = openHold(input);
-      if (!hold?.liable) return;
-      const key = turnKey(input);
-      const updates = hold.budgets.map((row) => ({
-        row,
-        used: asNumber(row.used - hold.reserved + input.credits),
-      }));
-      for (const { row, used } of updates) row.used = used;
-      settled.add(key);
-      holds.delete(key);
+      if (hold?.status !== "liable") return;
+      close(turnKey(input), hold, "usage", new Date(), input.credits);
+      for (const field of tokenFields) hold[field] = input[field] ?? null;
     },
 
     async release(input) {
       const hold = openHold(input);
-      if (hold) refund(turnKey(input), hold);
+      if (hold) close(turnKey(input), hold, "release", new Date(), null);
     },
 
     async abandon() {
@@ -108,16 +175,12 @@ export function createMemoryLedger(): UsageLedger {
     async releaseExpired(now) {
       let released = 0;
       let kept = 0;
-      for (const [key, hold] of holds) {
-        if (hold.expiresAt > now.getTime()) continue;
-        if (!hold.liable) {
-          refund(key, hold);
-          released += 1;
-        } else {
-          settled.add(key);
-          holds.delete(key);
-          kept += 1;
-        }
+      for (const [key, hold] of open) {
+        if (hold.expiresAt > now) continue;
+        const liable = hold.status === "liable";
+        close(key, hold, "expired", now, liable ? hold.reservedCredits : null);
+        if (liable) kept++;
+        else released++;
       }
       return { released, kept };
     },

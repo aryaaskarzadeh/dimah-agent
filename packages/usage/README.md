@@ -10,7 +10,7 @@ npm i @dimah-agent/server @dimah-agent/usage ai@^7.1.15
 Keep both `@dimah-agent` packages on the same version. [Create the tables](https://agent.dimah.dev/docs/usage/schema)
 in PostgreSQL or SQLite using Drizzle, Prisma, or Kysely.
 
-The current schema is `1.0.0`. Keep the three `dimah_agent_usage_*` tables
+The current schema is `1.0.0`. Keep the four `dimah_agent_usage_*` tables
 and FumaDB's settings table together. Enable foreign keys on every SQLite
 connection.
 
@@ -38,6 +38,7 @@ export const agents = dimahAgent({
       client,
       quote: ({ subject }) => ({
         hold: 200,
+        pricingVersion: "support-v1",
         budgets: [{ id: monthBudget(subject.id), limit: 10000 }],
       }),
       toCredits: ({ usage }) =>
@@ -63,3 +64,15 @@ tenant and period prefixes. Pass exactly one store to `usage()`. Use
 
 Schedule `agents.usage.releaseExpired()` to refund expired pending holds and
 keep the full amount for expired liable holds. See [holds and retries](https://agent.dimah.dev/docs/usage/holds).
+
+## Inspect usage on the server
+
+```ts
+const hold = await agents.usage.getHold({ id: attemptId });
+const page = await agents.usage.listHolds({ budgetId, status: "liable" });
+const summary = await agents.usage.summary({ budgetId, from, to });
+```
+
+These server methods skip `canReadBudget`. Check access before sharing data.
+[`pruneHistory`](https://agent.dimah.dev/docs/usage/history) removes closed
+attempt details on request and keeps settled replay keys and balances intact.

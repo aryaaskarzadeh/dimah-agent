@@ -40,6 +40,20 @@ it("cleans up multiple batches without skipping rows or releasing future holds",
       kept: 0,
     });
     expect(await ledger.budget("batch")).toMatchObject({ used: 1 });
+    expect(await ledger.summary({ budgetId: "batch" })).toMatchObject({
+      counts: { released: 101, pending: 1 },
+      reservedCredits: 1,
+    });
+    const page = await ledger.listHolds({ budgetId: "batch", limit: 100 });
+    expect(page.holds).toHaveLength(100);
+    expect(
+      (
+        await ledger.listHolds({
+          budgetId: "batch",
+          cursor: page.nextCursor ?? "",
+        })
+      ).holds,
+    ).toHaveLength(2);
   } finally {
     await close();
   }
@@ -338,7 +352,12 @@ describe.each(testDatabases)("$name ledger", (databaseFactory) => {
       },
     };
     await ledger.admit(turn);
-    const link = { holdId: "multi", budgetId: "a", limitCredits: 50n };
+    const link = {
+      createdAt: turn.now,
+      holdId: "multi",
+      budgetId: "a",
+      limitCredits: 50n,
+    };
     await expect(db.create("usageHoldBudget", link)).rejects.toThrow();
     await expect(
       db.create("usageHoldBudget", { ...link, budgetId: "missing" }),

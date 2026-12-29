@@ -13,6 +13,8 @@ export const agents = dimahAgent({
     support: {
       model,
       instructions: "Use the repository to answer support questions.",
+      maxOutputTokens: 1024,
+      timeoutMs: 30000,
       connect,
       policy: () => ({ tools: ["search_code"] }),
     },
@@ -31,24 +33,33 @@ The client selects the agent by URL, for example `/api/agent/summary`.
 
 Create one `dimahAgent(options)` instance on the server.
 
-| Option               | Default        | Purpose                                                |
-| -------------------- | -------------- | ------------------------------------------------------ |
-| `resolveSubject`     | Required       | Read the HTTP request and return the caller or `null`. |
-| `agents`             | Required       | Map names to agent definitions.                        |
-| `plugins`            | `[]`           | Install [plugins](/docs/plugins) in execution order.   |
-| `basePath`           | `"/api/agent"` | Mount all HTTP routes under this path.                 |
-| `maxRequestBodySize` | `1048576`      | Limit the body size in bytes.                          |
+| Option               | Default        | Purpose                                                                |
+| -------------------- | -------------- | ---------------------------------------------------------------------- |
+| `resolveSubject`     | Required       | Read the HTTP request and return the caller or `null`.                 |
+| `agents`             | Required       | Map names to agent definitions.                                        |
+| `onError`            | Unset          | Report [turn failures](/docs/errors), including background settlement. |
+| `plugins`            | `[]`           | Install [plugins](/docs/plugins) in execution order.                   |
+| `basePath`           | `"/api/agent"` | Mount all HTTP routes under this path.                                 |
+| `maxRequestBodySize` | `1048576`      | Limit the body size in bytes.                                          |
 
 ## Agent options
 
-| Option         | Default  | Purpose                                                     |
-| -------------- | -------- | ----------------------------------------------------------- |
-| `model`        | Required | An AI SDK `LanguageModel`.                                  |
-| `instructions` | Unset    | System instructions for the model.                          |
-| `maxSteps`     | `8`      | Maximum number of model steps in a turn.                    |
-| `connect`      | Unset    | Load [tools](/docs/tools) and an optional cleanup function. |
-| `policy`       | No tools | Return the names the caller may use.                        |
-| `prepareStep`  | Unset    | Adjust an AI SDK step within the allowed tools.             |
+| Option            | Default  | Purpose                                                           |
+| ----------------- | -------- | ----------------------------------------------------------------- |
+| `model`           | Required | An AI SDK `LanguageModel`.                                        |
+| `instructions`    | Unset    | System instructions for the model.                                |
+| `maxSteps`        | `8`      | Maximum number of model steps in a turn.                          |
+| `maxOutputTokens` | Unset    | Maximum output tokens per model step.                             |
+| `timeoutMs`       | Unset    | Deadline in milliseconds for the whole model and tool loop.       |
+| `prepareMessages` | Unset    | Replace validated [chat history](/docs/handler) before admission. |
+| `connect`         | Unset    | Load [tools](/docs/tools) and an optional cleanup function.       |
+| `policy`          | No tools | Return the names the caller may use.                              |
+| `prepareStep`     | Unset    | Adjust an AI SDK step within the allowed tools.                   |
+
+All three limits take positive integers. The largest timeout is 2,147,483,647 ms.
+The deadline starts immediately before the AI SDK call. It combines with the
+request or job signal. Providers and tools must honor cancellation. Tool
+connection setup and settlement run outside this deadline.
 
 ## Subject
 

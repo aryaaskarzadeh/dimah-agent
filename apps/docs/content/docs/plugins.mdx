@@ -25,7 +25,7 @@ Only the server starts the model.
 | `release`        | When a later plugin denies admission or setup fails before generation. |
 | `abandon`        | When generation fails or stops without a usage report.                 |
 
-Hooks receive `subject`, `agent`, `userMessageId`, `trigger`, and the HTTP
+Hooks receive `subject`, `agent`, `modelId`, `provider`, `userMessageId`, `trigger`, and the HTTP
 `request` when present. Each attempt gets its own `attemptId`, even when a
 retry uses the same `userMessageId`. `settle` also receives `usage`.
 

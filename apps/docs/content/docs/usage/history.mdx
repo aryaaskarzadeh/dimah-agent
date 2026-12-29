@@ -1,0 +1,86 @@
+---
+title: Usage history
+description: Inspect attempts, summarize a budget, and prune closed holds from server code.
+icon: ListClock
+---
+
+```ts
+const hold = await agents.usage.getHold({ id: attemptId });
+const page = await agents.usage.listHolds({
+  budgetId,
+  status: "liable",
+  limit: 50,
+});
+```
+
+These methods run only on the server. They bypass `canReadBudget` and have
+no HTTP routes. Authorize the caller in your app before sharing any fields.
+A hold can include other budgets and their limits.
+
+## Find an attempt
+
+Use the `x-dimah-attempt-id` chat response header, the `attemptId` on a
+job result, or the ID reported by [onError](/docs/errors). `getHold`
+returns `null` if no retained hold matches. A failure before admission can
+have an attempt ID without a reservation.
+
+Each hold includes the turn key, state, deadlines, budget limits, reserved and
+settled credits, and [pricing details](/docs/usage/quote). The ledger keeps
+token counts for input, output, cache reads, cache writes and reasoning when
+reported. The ledger does not capture prompts or model responses.
+
+| `listHolds` option | Meaning                                                                                  |
+| ------------------ | ---------------------------------------------------------------------------------------- |
+| `budgetId`         | Include attempts charged to this budget. Omit for all budgets.                           |
+| `status`           | Filter by a [hold state](/docs/usage/holds).                                             |
+| `from`, `to`       | Filter by creation time using an inclusive start and exclusive end. Pass `Date` objects. |
+| `limit`            | Page size from 1 to 100. Defaults to 50.                                                 |
+| `cursor`           | Pass the previous page's `nextCursor` with the same filters. Stop when it is `null`.     |
+
+Pages return `holds` newest first, breaking time ties by descending attempt ID.
+
+## Summarize a budget
+
+```ts
+const report = await agents.usage.summary({
+  budgetId,
+  from: new Date("2026-12-01T00:00:00Z"),
+  to: new Date("2027-01-01T00:00:00Z"),
+});
+```
+
+The budget ID is required. The optional time window uses the same creation
+times as `listHolds`. Each hold counts once in each linked budget.
+
+| Result                                                   | Meaning                                                     |
+| -------------------------------------------------------- | ----------------------------------------------------------- |
+| `counts`                                                 | Number of retained attempts in each state.                  |
+| `reservedCredits`                                        | Total held by pending and liable attempts.                  |
+| `settledCredits`                                         | Total final charges, including expired liable holds.        |
+| `inputTokens`, `outputTokens`                            | Sums of reported counts across settlements.                 |
+| `cacheReadTokens`, `cacheWriteTokens`, `reasoningTokens` | Details already included in the corresponding token totals. |
+| `unreported`                                             | Settlements with neither an input nor an output count.      |
+
+A token sum is `null` if no settlement supplied that field. Reports read
+retained history in batches and can reflect changes during the scan. Use
+[budget](/docs/usage/budgets) for the current balance.
+
+## Prune closed attempts
+
+```ts
+const { pruned } = await agents.usage.pruneHistory({
+  before: cutoff,
+  limit: 100,
+});
+```
+
+History stays in the database until your app explicitly prunes it. Choose a
+`Date` cutoff and export any reports you need first. Each call permanently
+deletes details and links for up to 100 holds closed strictly before that
+date, across all budgets. The optional limit is 1 to 100 and defaults to 100.
+Repeat until `pruned` is zero.
+
+Open holds and budget balances stay intact. The ledger retains one compact
+record per distinct settled turn with the subject ID, agent, message ID and
+an attempt ID. Replays still return `TURN_SETTLED`. Regeneration and retries
+of released attempts follow the usual [retry rules](/docs/usage/holds).

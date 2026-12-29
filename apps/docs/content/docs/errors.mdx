@@ -5,11 +5,57 @@ icon: CircleExclamationPoint
 ---
 
 ```json
-{ "code": "SUBJECT_REQUIRED", "message": "Sign in to start this turn." }
+{
+  "code": "QUOTA_EXCEEDED",
+  "message": "Not enough credit for this turn.",
+  "attemptId": "f57d969a-c546-4bdb-93db-471fe49c457a",
+  "retryable": false
+}
 ```
 
 Use `code` for branching. `agents.$ERROR_CODES` maps codes to HTTP statuses
 for the server and its installed plugins.
+
+Turn errors include `attemptId`. Routing and body-size failures can happen
+before a turn exists. A denied attempt may have no hold. `retryable` signals
+a potentially transient failure. Check the [hold](/docs/usage/history) and
+reuse the same turn key if you retry. The server never retries a whole turn
+for you.
+
+## Server reporting
+
+```ts
+const agents = dimahAgent({
+  resolveSubject,
+  agents: { support: { model } },
+  onError({ phase, attemptId, agent, pluginId, error }) {
+    logger.error({
+      phase,
+      attemptId,
+      agent,
+      pluginId,
+      name: error instanceof Error ? error.name : "unknown",
+    });
+  },
+});
+```
+
+`onError` also receives `subject` when available. It runs on the server
+and can return a promise. The server continues without waiting for the
+logger. Redact raw errors, causes and session data in your logs. Only put
+public text in an explicit `AgentError` message.
+
+| Phase                                                             | Operation                                             |
+| ----------------------------------------------------------------- | ----------------------------------------------------- |
+| `request`, `resolveSubject`                                       | Parse input or identify the caller.                   |
+| `prepareMessages`, `admit`, `connect`, `policy`, `beforeProvider` | Prepare the turn and run admission checks.            |
+| `provider`                                                        | Run the AI SDK, including streaming and cancellation. |
+| `settle`, `release`, `abandon`, `close`                           | Finish plugin hooks and close tools.                  |
+
+Once chat starts streaming, HTTP status is already committed. The UI receives
+the AI SDK stream. Monitor `settle` failures with `onError` even when the user
+received a complete reply. For a job, catch `AgentError` and inspect its
+`code`, `status`, `attemptId` and `retryable` fields.
 
 ## Server
 

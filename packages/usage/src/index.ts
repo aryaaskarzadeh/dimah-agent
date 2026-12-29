@@ -19,5 +19,16 @@ export type {
   TurnKey,
   UsageLedger,
   UsageQuote,
+  UsageMetadata,
 } from "./store/ledger";
+export type {
+  HoldSnapshot,
+  HoldStatus,
+  ListHoldsInput,
+  HoldPage,
+  SummaryInput,
+  UsageSummary,
+  PruneHistoryInput,
+  HistoryApi,
+} from "./store/history";
 export { USAGE_ERROR_STATUS, type UsageErrorCode } from "./store/credits";

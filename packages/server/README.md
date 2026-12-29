@@ -20,7 +20,11 @@ export const agents = dimahAgent({
     return session ? { id: session.user.id } : null;
   },
   agents: {
-    support: { model: openai("gpt-4.1-mini") },
+    support: {
+      model: openai("gpt-4.1-mini"),
+      maxOutputTokens: 1024,
+      timeoutMs: 30000,
+    },
   },
 });
 ```
@@ -46,13 +50,20 @@ Point `DefaultChatTransport` at `/api/agent/support`. The
 ## Run a job
 
 ```ts
-const { text, usage } = await agents.api.generate({
+const { attemptId, text, usage } = await agents.api.generate({
   agent: "support",
   subject: { id: userId },
   prompt: "Summarize this ticket:\n" + transcript,
   idempotencyKey: jobId,
+  abortSignal: AbortSignal.timeout(20000),
 });
 ```
+
+The server rejects browser system messages. Use
+[`prepareMessages`](https://agent.dimah.dev/docs/handler) for trusted chat history.
+Set [`onError`](https://agent.dimah.dev/docs/errors) on the instance to observe
+failures after a stream starts. The `x-dimah-attempt-id` header and job
+`attemptId` identify individual attempts.
 
 Add [`@dimah-agent/usage`](https://agent.dimah.dev/docs/usage) for credit
 reservations and duplicate turn checks across both entry points.

@@ -1,4 +1,4 @@
 {
   "title": "Usage",
-  "pages": ["index", "schema", "quote", "holds", "budgets"]
+  "pages": ["index", "schema", "quote", "holds", "budgets", "history"]
 }

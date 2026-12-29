@@ -9,6 +9,11 @@ export const SERVER_ERROR_STATUS = {
   UNSUPPORTED_MEDIA_TYPE: 415,
   METHOD_NOT_ALLOWED: 405,
   STREAM_NOT_RESUMABLE: 409,
+  PROVIDER_ERROR: 502,
+  TURN_TIMEOUT: 504,
+  TURN_ABORTED: 408,
+  CONFIGURATION_ERROR: 500,
+  SETTLEMENT_FAILED: 500,
   INTERNAL_ERROR: 500,
 } as const;
 
@@ -17,12 +22,23 @@ export type ServerErrorCode = keyof typeof SERVER_ERROR_STATUS;
 export class AgentError extends Error {
   readonly code: string;
   readonly status: number;
+  readonly attemptId?: string;
+  readonly retryable: boolean;
 
-  constructor(code: string, status: number, message?: string) {
-    super(message ?? code);
+  constructor(
+    code: string,
+    status: number,
+    message?: string,
+    options?: ErrorOptions & { attemptId?: string; retryable?: boolean },
+  ) {
+    super(message ?? code, options);
     this.name = "AgentError";
     this.code = code;
     this.status = status;
+    this.attemptId = options?.attemptId;
+    this.retryable =
+      options?.retryable ??
+      (status === 503 || status === 502 || status === 504);
   }
 }
 
@@ -35,7 +51,12 @@ export function agentError(
 
 export function errorResponse(error: AgentError): Response {
   return Response.json(
-    { code: error.code, message: error.message },
+    {
+      code: error.code,
+      message: error.message,
+      attemptId: error.attemptId,
+      retryable: error.retryable,
+    },
     { status: error.status },
   );
 }

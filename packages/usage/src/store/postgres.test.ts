@@ -82,6 +82,42 @@ async function race(client: AgentUsageClient) {
     ledger.releaseExpired(cutoff),
   ]);
   expect(counts[0].released + counts[1].released).toBe(1);
+  expect(await ledger.summary({ budgetId: "month" })).toMatchObject({
+    settledCredits: 30,
+    counts: { released: 1, settled: 10 },
+  });
+  const first = await ledger.listHolds({
+    budgetId: "month",
+    status: "settled",
+    limit: 5,
+  });
+  expect(first.nextCursor).toBeTruthy();
+  const next = await ledger.listHolds({
+    budgetId: "month",
+    status: "settled",
+    limit: 5,
+    cursor: first.nextCursor ?? "",
+  });
+  expect(
+    new Set([...first.holds, ...next.holds].map((row) => row.id)).size,
+  ).toBe(10);
+  const before = new Date(cutoff.getTime() + 1);
+  const [pruned, concurrent] = await Promise.all([
+    ledger.pruneHistory({ before }),
+    ledger.pruneHistory({ before }),
+    ...winners.map((turn) =>
+      expect(ledger.admit(attempt(turn.userMessageId))).rejects.toMatchObject({
+        code: "TURN_SETTLED",
+      }),
+    ),
+  ]);
+  expect(pruned.pruned + concurrent.pruned).toBe(11);
+  expect((await ledger.listHolds()).holds).toEqual([]);
+  for (const turn of winners) {
+    await expect(
+      ledger.admit(attempt(turn.userMessageId)),
+    ).rejects.toMatchObject({ code: "TURN_SETTLED" });
+  }
   expect(await ledger.budget("month")).toMatchObject({ used: 30 });
 }
 

@@ -4,6 +4,7 @@ import {
   createRouter,
   type Endpoint,
 } from "better-call";
+import { reportError, type ErrorHandler } from "../turn/attempt";
 import type { AgentDefinition } from "../turn/begin";
 import { agentError, errorResponse, isAgentError } from "../error";
 import type { AgentPlugin, AgentSubject } from "../plugin/types";
@@ -20,6 +21,7 @@ export function createAgentRouter<Subject extends AgentSubject>(options: {
   plugins: readonly AgentPlugin<Subject>[];
   pluginEndpoints: Record<string, Endpoint>;
   maxRequestBodySize: number;
+  onError?: ErrorHandler<Subject>;
 }): (request: Request) => Promise<Response> {
   const turn = createEndpoint(
     AGENT_ROUTES.turn.path,
@@ -41,6 +43,7 @@ export function createAgentRouter<Subject extends AgentSubject>(options: {
         resolveSubject: options.resolveSubject,
         agents: options.agents,
         plugins: options.plugins,
+        onError: options.onError,
       });
     },
   );
@@ -61,6 +64,9 @@ export function createAgentRouter<Subject extends AgentSubject>(options: {
         return new Request(request, { body });
       },
       onError(error) {
+        if (!isAgentError(error) || !error.attemptId) {
+          reportError(options.onError, { error, phase: "request" });
+        }
         if (isAgentError(error)) return errorResponse(error);
         if (error instanceof APIError && error.statusCode === 400) {
           return errorResponse(

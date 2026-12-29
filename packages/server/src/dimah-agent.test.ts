@@ -1,4 +1,4 @@
-import { jsonSchema } from "ai";
+import { APICallError, LoadAPIKeyError, jsonSchema } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { z } from "zod";
@@ -516,7 +516,11 @@ describe("dimahAgent api.generate", () => {
         prompt: "hello",
         idempotencyKey: "job",
       }),
-    ).rejects.toThrow("observer failed");
+    ).rejects.toMatchObject({
+      code: "SETTLEMENT_FAILED",
+      cause: new Error("observer failed"),
+      retryable: false,
+    });
     expect(settle).toHaveBeenCalledTimes(1);
     expect(abandon).not.toHaveBeenCalled();
     expect(close).toHaveBeenCalledTimes(1);
@@ -534,5 +538,379 @@ describe("dimahAgent api.generate", () => {
       idempotencyKey: "job-1",
     });
     expect(result.text).toBe("generated");
+  });
+});
+
+describe("turn controls and reporting", () => {
+  const subject = { id: "arya" };
+  const job = {
+    agent: "support",
+    subject,
+    prompt: "hello",
+    idempotencyKey: "job",
+  };
+
+  it("reports all background failures with the same ID without leaking them into chat", async () => {
+    const onError = vi.fn(async () => {
+      throw new Error("logger unavailable");
+    });
+    const agents = dimahAgent({
+      resolveSubject: () => subject,
+      onError,
+      agents: {
+        support: {
+          model: textModel("ok"),
+          connect: () => ({
+            tools: {},
+            close() {
+              throw new Error("private close");
+            },
+          }),
+        },
+      },
+      plugins: [
+        {
+          id: "ledger",
+          hooks: {
+            settle() {
+              throw new Error("private settle");
+            },
+          },
+        },
+      ],
+    });
+    const response = await agents.handler(chatRequest());
+    const attemptId = response.headers.get("x-dimah-attempt-id");
+    expect(attemptId).toBeTruthy();
+    const text = await response.text();
+    expect(text).toContain("ok");
+    expect(text).not.toContain("private");
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(2));
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agent: "support",
+        subject,
+        phase: "settle",
+        attemptId,
+        pluginId: "ledger",
+        error: new Error("private settle"),
+      }),
+    );
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ phase: "close", attemptId }),
+    );
+  });
+
+  it("redacts provider errors and keeps the original exception server-side", async () => {
+    const failure = new Error("private provider response");
+    const onError = vi.fn(() => {
+      throw new Error("logger unavailable");
+    });
+    const agents = dimahAgent({
+      resolveSubject: () => subject,
+      onError,
+      agents: {
+        support: {
+          model: new MockLanguageModelV4({
+            doGenerate: async () => {
+              throw failure;
+            },
+            doStream: async () => {
+              throw failure;
+            },
+          }),
+        },
+      },
+    });
+    await expect(agents.api.generate(job)).rejects.toMatchObject({
+      code: "PROVIDER_ERROR",
+      status: 502,
+      attemptId: expect.any(String),
+      message: "The model call failed.",
+      cause: failure,
+      retryable: true,
+    });
+    const response = await agents.handler(chatRequest());
+    expect(await response.text()).not.toContain("private provider");
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(2));
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phase: "provider",
+        error: failure,
+        attemptId: response.headers.get("x-dimah-attempt-id"),
+      }),
+    );
+  });
+
+  it("rejects client system messages and preserves the user key across preparation", async () => {
+    const model = textModel("ok");
+    const admit = vi.fn();
+    const system = {
+      id: "s",
+      role: "system" as const,
+      parts: [{ type: "text" as const, text: "trusted" }],
+    };
+    const prepare = vi.fn();
+    const agents = dimahAgent({
+      resolveSubject: () => subject,
+      agents: {
+        support: {
+          model,
+          maxOutputTokens: 42,
+          timeoutMs: 10_000,
+          prepareMessages({ messages, subject }) {
+            prepare(subject);
+            return [system, ...messages];
+          },
+        },
+      },
+      plugins: [{ id: "ledger", hooks: { admit } }],
+    });
+    const request = chatRequest();
+    const original = (await request.json()) as { messages: unknown[] };
+    const denied = await agents.handler(
+      new Request(request.url, {
+        method: "POST",
+        headers: request.headers,
+        body: JSON.stringify({ messages: [system, ...original.messages] }),
+      }),
+    );
+    expect(await denied.json()).toMatchObject({
+      code: "INVALID_BODY",
+      retryable: false,
+      attemptId: expect.any(String),
+    });
+    expect(prepare).not.toHaveBeenCalled();
+    expect(admit).not.toHaveBeenCalled();
+    const response = await agents.handler(chatRequest());
+    await response.text();
+    expect(admit).toHaveBeenCalledWith(
+      expect.objectContaining({ userMessageId: "user-1" }),
+    );
+    expect(model.doStreamCalls[0]).toMatchObject({ maxOutputTokens: 42 });
+    expect(model.doStreamCalls[0]?.prompt[0]).toMatchObject({
+      role: "system",
+      content: "trusted",
+    });
+    const result = await agents.api.generate(job);
+    expect(result.attemptId).toBeTruthy();
+    expect(model.doGenerateCalls[0]).toMatchObject({ maxOutputTokens: 42 });
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(subject);
+  });
+
+  it("fails closed if the prepared turn changes the last user ID", async () => {
+    const admit = vi.fn();
+    const agents = dimahAgent({
+      resolveSubject: () => subject,
+      agents: {
+        support: {
+          model: textModel("unused"),
+          prepareMessages: ({ messages }) =>
+            messages.map((message) => ({ ...message, id: "new" })),
+        },
+      },
+      plugins: [{ id: "ledger", hooks: { admit } }],
+    });
+    expect(await (await agents.handler(chatRequest())).json()).toMatchObject({
+      code: "CONFIGURATION_ERROR",
+      retryable: false,
+    });
+    expect(admit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { maxOutputTokens: 0 },
+    { timeoutMs: 1.1 },
+    { timeoutMs: 2 ** 31 },
+    { maxSteps: NaN },
+  ])("validates limits at setup %#", (limits) => {
+    expect(() =>
+      dimahAgent({
+        resolveSubject: () => subject,
+        agents: {
+          support: { model: textModel("unused"), ...limits },
+        },
+      }),
+    ).toThrow(RangeError);
+  });
+
+  it("rejects a malformed job prompt before a hold can become liable", async () => {
+    const admit = vi.fn();
+    const model = textModel("unused");
+    const agents = dimahAgent({
+      resolveSubject: () => subject,
+      agents: { support: { model } },
+      plugins: [{ id: "ledger", hooks: { admit } }],
+    });
+    await expect(
+      agents.api.generate({ ...job, prompt: [] }),
+    ).rejects.toMatchObject({
+      code: "INVALID_BODY",
+      retryable: false,
+    });
+    await expect(
+      agents.api.generate({
+        ...job,
+        prompt: [{ role: "system", content: "private" }],
+      }),
+    ).rejects.toMatchObject({ code: "INVALID_BODY" });
+    expect(admit).not.toHaveBeenCalled();
+    expect(model.doGenerateCalls).toHaveLength(0);
+    await expect(
+      agents.api.generate({
+        ...job,
+        prompt: [{ role: "user", content: "hello" }],
+      }),
+    ).resolves.toMatchObject({ text: "unused" });
+  });
+
+  it.each([
+    [
+      new LoadAPIKeyError({ message: "private settings" }),
+      "CONFIGURATION_ERROR",
+    ],
+    [
+      new APICallError({
+        message: "private provider failure",
+        url: "https://provider.test",
+        requestBodyValues: {},
+        statusCode: 400,
+        isRetryable: false,
+      }),
+      "PROVIDER_ERROR",
+    ],
+  ] as const)(
+    "respects permanent provider failures %#",
+    async (failure, code) => {
+      const agents = dimahAgent({
+        resolveSubject: () => subject,
+        agents: {
+          support: {
+            model: new MockLanguageModelV4({
+              doGenerate: async () => {
+                throw failure;
+              },
+            }),
+          },
+        },
+      });
+      await expect(agents.api.generate(job)).rejects.toMatchObject({
+        code,
+        retryable: false,
+        cause: failure,
+        message: expect.not.stringContaining("private"),
+      });
+    },
+  );
+
+  it("releases a cancelled job before calling the provider", async () => {
+    const controller = new AbortController();
+    const release = vi.fn();
+    const model = textModel("unused");
+    const agents = dimahAgent({
+      resolveSubject: () => subject,
+      agents: { support: { model } },
+      plugins: [
+        {
+          id: "ledger",
+          hooks: { release, beforeProvider: () => controller.abort() },
+        },
+      ],
+    });
+    await expect(
+      agents.api.generate({ ...job, abortSignal: controller.signal }),
+    ).rejects.toMatchObject({
+      code: "TURN_ABORTED",
+      retryable: false,
+    });
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(model.doGenerateCalls).toHaveLength(0);
+  });
+
+  it("honors the earlier deadline and abandons when no tokens have arrived", async () => {
+    const abandon = vi.fn();
+    const agents = dimahAgent({
+      resolveSubject: () => subject,
+      agents: {
+        support: {
+          timeoutMs: 20,
+          model: new MockLanguageModelV4({
+            doGenerate: async ({ abortSignal }) =>
+              new Promise((_, reject) => {
+                abortSignal?.throwIfAborted();
+                abortSignal?.addEventListener(
+                  "abort",
+                  () => reject(new Error("cancelled")),
+                  { once: true },
+                );
+              }),
+          }),
+        },
+      },
+      plugins: [{ id: "ledger", hooks: { abandon } }],
+    });
+    await expect(
+      agents.api.generate({ ...job, abortSignal: AbortSignal.timeout(10_000) }),
+    ).rejects.toMatchObject({
+      code: "TURN_TIMEOUT",
+      status: 504,
+      retryable: true,
+    });
+    expect(abandon).toHaveBeenCalledTimes(1);
+  });
+
+  it("settles completed job steps once when a later step aborts", async () => {
+    const controller = new AbortController();
+    const settle = vi.fn();
+    const abandon = vi.fn();
+    let calls = 0;
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => {
+        if (++calls === 2) {
+          controller.abort();
+          throw controller.signal.reason;
+        }
+        return {
+          content: [
+            {
+              type: "tool-call",
+              toolCallId: "first",
+              toolName: "search",
+              input: "{}",
+            },
+          ],
+          finishReason: { unified: "tool-calls", raw: "tool-calls" },
+          warnings: [],
+          usage: {
+            inputTokens: { total: 4, noCache: 3, cacheRead: 1, cacheWrite: 0 },
+            outputTokens: { total: 2, text: 1, reasoning: 1 },
+          },
+        };
+      },
+    });
+    const agents = dimahAgent({
+      resolveSubject: () => subject,
+      agents: {
+        support: {
+          model,
+          connect: () => ({
+            tools: {
+              search: { inputSchema: z.object({}), execute: async () => "ok" },
+            },
+          }),
+          policy: () => ({ tools: ["search"] }),
+        },
+      },
+      plugins: [{ id: "ledger", hooks: { settle, abandon } }],
+    });
+    await expect(
+      agents.api.generate({ ...job, abortSignal: controller.signal }),
+    ).rejects.toMatchObject({ code: "TURN_ABORTED" });
+    expect(settle).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        usage: expect.objectContaining({ inputTokens: 4, outputTokens: 2 }),
+      }),
+    );
+    expect(abandon).not.toHaveBeenCalled();
   });
 });

@@ -37,6 +37,10 @@ export const usageHold = sqliteTable(
     subjectId: text("subject_id", { length: 255 }).notNull(),
     agent: text("agent", { length: 255 }).notNull(),
     userMessageId: text("user_message_id", { length: 255 }).notNull(),
+    modelId: text("model_id"),
+    provider: text("provider"),
+    pricingVersion: text("pricing_version", { length: 255 }),
+    metadata: text("metadata"),
     trigger: text("turn_trigger", { length: 32 }).notNull(),
     status: text("status", { length: 16 }).notNull(),
     active: integer("active", { mode: "boolean" }),
@@ -45,6 +49,9 @@ export const usageHold = sqliteTable(
     settledCredits: customBigInt("settled_credits"),
     inputTokens: customBigInt("input_tokens"),
     outputTokens: customBigInt("output_tokens"),
+    cacheReadTokens: customBigInt("cache_read_tokens"),
+    cacheWriteTokens: customBigInt("cache_write_tokens"),
+    reasoningTokens: customBigInt("reasoning_tokens"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
     liableAt: integer("liable_at", { mode: "timestamp_ms" }),
@@ -58,6 +65,13 @@ export const usageHold = sqliteTable(
       table.userMessageId,
       table.active,
     ),
+    index("dimah_agent_usage_hold_history_idx").on(table.createdAt, table.id),
+    index("dimah_agent_usage_hold_status_idx").on(
+      table.status,
+      table.createdAt,
+      table.id,
+    ),
+    index("dimah_agent_usage_hold_closed_idx").on(table.closedAt, table.id),
     index("dimah_agent_usage_hold_expiry_idx").on(
       table.status,
       table.expiresAt,
@@ -69,6 +83,7 @@ export const usageHoldBudget = sqliteTable(
   "dimah_agent_usage_hold_budget",
   {
     id: text("id", { length: 36 }).primaryKey().notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     holdId: text("hold_id", { length: 36 }).notNull(),
     budgetId: text("budget_id", { length: 255 }).notNull(),
     limitCredits: customBigInt("limit_credits").notNull(),
@@ -92,7 +107,28 @@ export const usageHoldBudget = sqliteTable(
       table.holdId,
       table.budgetId,
     ),
-    index("dimah_agent_usage_hold_budget_by_budget_idx").on(table.budgetId),
+    index("dimah_agent_usage_hold_budget_by_budget_idx").on(
+      table.budgetId,
+      table.createdAt,
+      table.holdId,
+    ),
+  ],
+);
+
+export const usageSettledTurn = sqliteTable(
+  "dimah_agent_usage_settled_turn",
+  {
+    id: text("id", { length: 36 }).primaryKey().notNull(),
+    subjectId: text("subject_id", { length: 255 }).notNull(),
+    agent: text("agent", { length: 255 }).notNull(),
+    userMessageId: text("user_message_id", { length: 255 }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("dimah_agent_usage_settled_turn_uk").on(
+      table.subjectId,
+      table.agent,
+      table.userMessageId,
+    ),
   ],
 );
 
@@ -109,6 +145,7 @@ export const relations = defineRelations(
     usageBudget,
     usageHold,
     usageHoldBudget,
+    usageSettledTurn,
     private_dimah_agent_usage_settings,
   },
   (r) => ({
