@@ -218,3 +218,9 @@ Build in this order. Do not start a later row while the row above does not work.
 - Accept `Output` specifications only from jobs. The SDK validates structured results. Keep the existing text result and settle any reported work even if output validation fails.
 - Use SDK UI stream callbacks for opt-in assistant message persistence. Reuse only verified assistant IDs. Keep saved chat data in the app and separate from usage accounting.
 - Preserve missing token counts when a turn stops early. SDK `tokenUsage()` totals normalize missing counts to zero. Retain the shared abort signal so jobs can identify a timeout even when a provider throws a generic cancellation error.
+
+### HTTP route matching for 0.1.0
+
+- Delegate HTTP dispatch, query and body parsing, validation, context and responses to better-call. Keep the byte cap before body parsing and the chat body's `disableBody` setting.
+- Keep rou3 on the same compatible line as better-call. Use it for plugin POST overlap checks and method lookup until [better-call#266](https://github.com/better-auth/better-call/issues/266) provides that API. The lookup must never execute handlers or read the request body.
+- Derive parameter types from better-call's `InferParam`. Normalize named modifiers for inference only until [better-call#267](https://github.com/better-auth/better-call/issues/267) is resolved. Leave registered patterns intact.
