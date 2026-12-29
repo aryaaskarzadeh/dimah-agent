@@ -1,4 +1,4 @@
-# dimah-agent
+# <img src="apps/docs/src/app/icon.svg" width="32" height="32" alt="" align="middle"> dimah-agent
 
 The server backend for named agents. A chat sends messages to `/api/agent/support`.
 Your server chooses the model, filters tools for the caller, and decides whether

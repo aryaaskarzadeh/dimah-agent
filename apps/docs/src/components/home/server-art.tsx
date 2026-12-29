@@ -51,7 +51,7 @@ function ServerPlate({ y, top }: { y: number; top?: boolean }) {
             stroke="#d8d7d4"
           />
           <g
-            transform="matrix(2.95 1.61 -2.95 1.61 0 -46)"
+            transform="matrix(2.56 1.395 -2.56 1.395 -3 -48)"
             stroke="none"
             fillRule="evenodd"
           >
