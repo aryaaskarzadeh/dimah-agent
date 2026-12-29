@@ -20,9 +20,9 @@ interface BudgetRow {
 export function createMemoryLedger(): UsageStore {
   const budgets = new Map<string, BudgetRow>();
   const open = new Map<string, HoldSnapshot>();
-  const operations = new Set<string>();
+  const operations = new Map<string, HoldSnapshot>();
   const history = new Map<string, HoldSnapshot>();
-  const settled = new Set<string>();
+  const settled = new Map<string, string>();
 
   function matchingHold(input: TurnKey) {
     const hold = history.get(input.holdId);
@@ -49,7 +49,7 @@ export function createMemoryLedger(): UsageStore {
       };
     });
     for (const { row, used } of updates) row.used = used;
-    if (credits !== null) settled.add(operationKey(hold));
+    if (credits !== null) settled.set(operationKey(hold), hold.id);
     operations.delete(operationKey(hold));
     open.delete(messageKey(hold));
     hold.settledCredits = credits;
@@ -64,11 +64,17 @@ export function createMemoryLedger(): UsageStore {
 
   return {
     ...historyApi({
-      async positions({ status, budgetId, from, to }, after, limit) {
+      async positions(
+        { status, budgetId, agent, subjectId, from, to },
+        after,
+        limit,
+      ) {
         return [...history.values()]
           .filter(
             (row) =>
               (!status || row.status === status) &&
+              (agent === undefined || row.agent === agent) &&
+              (subjectId === undefined || row.subjectId === subjectId) &&
               (!budgetId || row.budgets.some(({ id }) => id === budgetId)) &&
               (!from || row.createdAt >= from) &&
               (!to || row.createdAt < to) &&
@@ -79,7 +85,7 @@ export function createMemoryLedger(): UsageStore {
           .sort((a, b) => +b.createdAt - +a.createdAt || (a.id < b.id ? 1 : -1))
           .slice(0, limit);
       },
-      async read(ids, status) {
+      async read(ids, { status } = {}) {
         return structuredClone(
           rows(ids).filter((row) => !status || row.status === status),
         );
@@ -99,6 +105,17 @@ export function createMemoryLedger(): UsageStore {
         return closed.length;
       },
     }),
+
+    async getOperation(input) {
+      const key = operationKey(input);
+      const hold = operations.get(key);
+      if (hold?.status === "pending" || hold?.status === "liable") {
+        return { attemptId: hold.id, status: hold.status, pruned: false };
+      }
+      const attemptId = settled.get(key);
+      if (attemptId === undefined) return null;
+      return { attemptId, status: "settled", pruned: !history.has(attemptId) };
+    },
 
     async admit(input) {
       const key = messageKey(input);
@@ -155,7 +172,7 @@ export function createMemoryLedger(): UsageStore {
       for (const { id, limit } of limits) {
         budgets.set(id, { used: (budgets.get(id)?.used ?? 0) + hold, limit });
       }
-      operations.add(operation);
+      operations.set(operation, row);
       open.set(key, row);
       history.set(row.id, row);
     },

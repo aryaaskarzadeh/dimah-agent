@@ -120,6 +120,21 @@ The optional [HTTP endpoint](https://agent.dimah.dev/docs/usage/budgets#read-ove
 uses `canReadBudget`. In this example, users can only read their own
 current month's balance. Server methods skip that check.
 
+## Review a shared budget
+
+To see one team member's use of the `support` agent, pass the same
+filters to the report and the first page of attempts.
+
+```ts
+const filters = { budgetId: teamBudgetId, agent: "support", subjectId: userId };
+const report = await agents.usage.summary(filters);
+const page = await agents.usage.listHolds({ ...filters, limit: 50 });
+```
+
+Omit either filter to widen the report. Both methods read
+[retained history](https://agent.dimah.dev/docs/usage/history#summarize-a-budget).
+Use `budget` for the balance, which includes charges from pruned attempts.
+
 ## Schedule cleanup
 
 Run `agents.usage.releaseExpired()` from a recurring server job. If a
@@ -131,5 +146,6 @@ that leave enough time to finish and record the charge.
 ## Handle retries and failed writes
 
 - [Retry the same operation](https://agent.dimah.dev/docs/usage/holds) with the original operation ID or job key. Save the generated text in your app so you can return it when you receive `TURN_SETTLED`.
+- [Look up an operation](https://agent.dimah.dev/docs/usage/history#find-an-operation) with `agents.usage.getOperation` when you have the job key or message ID and need the original attempt ID.
 - [Find an attempt](https://agent.dimah.dev/docs/usage/history#find-an-attempt) by its `attemptId` to see the reservation, status, and final charge.
 - [Recover a failed settlement](https://agent.dimah.dev/docs/usage/holds#recover-a-failed-settlement) by saving the details from `onSettlementFailure` and calling `agents.usage.recoverSettlement` before cleanup closes the hold.
