@@ -1,14 +1,26 @@
 # @dimah-agent/server
 
-A TypeScript backend for named agents built on the [Vercel AI SDK](https://ai-sdk.dev/).
-Define the model and tool permissions once. Stream chat with `agents.handler`
-and run the same agent in a background job with `agents.api.generate`.
+Run the same [Vercel AI SDK](https://ai-sdk.dev/) agent in a streaming
+chat and a background job. Define its model, instructions, and tool
+permissions once in TypeScript. The browser only needs the agent's URL.
+
+[Quickstart](https://agent.dimah.dev/docs/quickstart) · [Server options](https://agent.dimah.dev/docs/agents) · [Next.js example](https://github.com/dimah-kz/dimah-agent/tree/main/examples/with-nextjs)
+
+## Install
+
+Use Node.js 24 or later. This example adds a support chat to a Next.js
+App Router project. It uses OpenAI and reads your existing
+[Better Auth session](https://www.better-auth.com/docs/concepts/session-management).
+You can use another AI SDK provider or session library.
 
 ```bash
-npm i @dimah-agent/server ai@^7.1.15 @ai-sdk/openai
+npm i @dimah-agent/server ai@^7.1.15 @ai-sdk/openai @ai-sdk/react
 ```
 
 ## Define a support agent
+
+Set `OPENAI_API_KEY` on the server and create `lib/agents.ts`. The key
+`support` is the name you'll use in both chat and jobs.
 
 ```ts
 import { openai } from "@ai-sdk/openai";
@@ -23,6 +35,7 @@ export const agents = dimahAgent({
   agents: {
     support: {
       model: openai("gpt-4.1-mini"),
+      instructions: "Help with support tickets. Keep replies brief.",
       maxOutputTokens: 1024,
       timeoutMs: 30000,
     },
@@ -30,22 +43,14 @@ export const agents = dimahAgent({
 });
 ```
 
-Use Node.js 24+ and set `OPENAI_API_KEY` on the server. This example reads a
-[Better Auth session](https://agent.dimah.dev/docs/quickstart). You can use
-any session lookup that returns a caller with an `id` or `null`.
-To enable [tools](https://agent.dimah.dev/docs/tools), provide both
-`connect` and `policy`.
-
-Use [`authorize`](https://agent.dimah.dev/docs/agents) on an agent to
-check access before history preparation, plugin admission and tool setup.
-For example, `authorize: ({ trigger }) => trigger === "generate"` allows
-only jobs. A denial returns `403 AGENT_FORBIDDEN`.
-The agent's `maxOutputTokens` caps each step, even when `prepareStep`
-changes the model or requests a larger output. Use AI SDK `stopWhen`
-conditions to stop early, `toolCallConcurrency` to bound parallel tool
-execution and `maxRetries` to control provider retries.
+Your app supplies `auth`. Return `null` from `resolveSubject` to stop a
+signed-out request with `401 SUBJECT_REQUIRED`. To restrict this agent
+to a particular team, add an [`authorize` check](https://agent.dimah.dev/docs/agents#agent-access).
 
 ## Stream a reply
+
+Export the [handler](https://agent.dimah.dev/docs/handler) once for all
+your agents.
 
 ```ts
 // app/api/agent/[...path]/route.ts
@@ -54,43 +59,74 @@ import { agents } from "@/lib/agents";
 export const POST = agents.handler;
 ```
 
-Point `DefaultChatTransport` at `/api/agent/support`. The
-[quickstart](https://agent.dimah.dev/docs/quickstart) includes a complete
-`useChat` page. Pass the target assistant ID to `regenerate({ messageId })`
-or supply a stable `body.operationId` for a regeneration. Tool continuations
-require [verified history](https://agent.dimah.dev/docs/handler) and an
-operation ID from the app. Set `chat.onEnd` to save the assistant message
-and its server-generated ID. `chat.sendSources` and `chat.sendReasoning`
-control the parts sent to the browser.
-
-## Run a job
+In a client component, point the [AI SDK transport](https://ai-sdk.dev/docs/ai-sdk-ui/transport)
+at the agent's URL.
 
 ```ts
-const { attemptId, text, usage } = await agents.api.generate({
-  agent: "support",
-  subject: { id: userId },
-  prompt: "Summarize this ticket:\n" + transcript,
-  idempotencyKey: jobId,
-  abortSignal: AbortSignal.timeout(20000),
-});
+"use client";
+
+import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport } from "ai";
+
+const transport = new DefaultChatTransport({ api: "/api/agent/support" });
+
+export function useSupportChat() {
+  return useChat({ transport });
+}
 ```
 
-For [structured results](https://agent.dimah.dev/docs/generate), pass an
-AI SDK `output` specification such as `Output.object({ schema })` in the
-job. Read the validated value from `result.output`. A parsing failure still
-settles reported usage.
+Use `sendMessage({ text })` to submit a question and render `messages` as
+the reply arrives. The [complete form](https://agent.dimah.dev/docs/quickstart#send-a-message)
+shows both. To keep the conversation, [save the reply](https://agent.dimah.dev/docs/chat-history)
+with `chat.onEnd` and load trusted history in `prepareMessages`.
 
-TypeScript infers job names from the agent keys and the job subject from
-`resolveSubject`. The [plugin factory](https://agent.dimah.dev/docs/plugins)
-also infers the subject for inline usage callbacks. Configure `resolveContext`
-to load trusted app data once per chat attempt. Jobs then supply a `context`
-value of the same type.
+## Summarize the ticket in a job
 
-The server rejects browser system messages. Use
-[`prepareMessages`](https://agent.dimah.dev/docs/handler) for trusted chat history.
-Set [`onError`](https://agent.dimah.dev/docs/errors) on the instance to observe
-failures after a stream starts. The `x-dimah-attempt-id` header and job
-`attemptId` identify individual attempts.
+When the ticket closes, call `agents.api.generate` directly. A job has
+no browser session, so pass the ticket owner's ID from your database.
 
-Add [`@dimah-agent/usage`](https://agent.dimah.dev/docs/usage) for credit
-reservations and duplicate turn checks across both entry points.
+```ts
+import { agents } from "@/lib/agents";
+
+export async function summarize(job: {
+  id: string;
+  userId: string;
+  transcript: string;
+}) {
+  const { text } = await agents.api.generate({
+    agent: "support",
+    subject: { id: job.userId },
+    prompt: "Summarize this ticket for the next shift.\n" + job.transcript,
+    idempotencyKey: job.id,
+  });
+
+  return text;
+}
+```
+
+Keep the same job ID across retries and save the result in your app.
+The optional [usage plugin](https://agent.dimah.dev/docs/usage/holds)
+checks for duplicate operations. For a summary with a typed priority,
+pass an [output schema](https://agent.dimah.dev/docs/generate#structured-output).
+
+## Control what the agent can do
+
+An agent starts with no tools. Load tools in `connect` and return the
+names each caller may use in `policy`. For example, a customer can look
+up an order and a support rep can also issue a refund. The server
+enforces that choice on every model step.
+
+| Task                                          | Where to start                                                                       |
+| --------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Check who can view an order                   | [Tool permissions](https://agent.dimah.dev/docs/tools)                               |
+| Use a customer's credentials for remote tools | [MCP connections](https://agent.dimah.dev/docs/mcp)                                  |
+| Verify approval before issuing a refund       | [Tool continuations](https://agent.dimah.dev/docs/chat-history#continue-a-tool-call) |
+| Limit tokens, steps, and run time             | [Agent options](https://agent.dimah.dev/docs/agents#agent-options)                   |
+| Share a credit limit across chat and jobs     | [`@dimah-agent/usage`](https://www.npmjs.com/package/@dimah-agent/usage)             |
+
+## Trace a failed request
+
+Match the `x-dimah-attempt-id` response header or a job's `attemptId` to
+your logs. Use the [error code](https://agent.dimah.dev/docs/errors) to decide
+what to show the caller. Configure `onError` to catch failures that happen
+after a stream starts.
