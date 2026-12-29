@@ -1,7 +1,7 @@
 import "./global.css";
 import { Body } from "@/app/layout.client";
 import { RootProvider } from "fumadocs-ui/provider/next";
-import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import type { Metadata, Viewport } from "next";
 import { themeColors } from "@/lib/theme";
 import { cn } from "cn";
@@ -19,14 +19,16 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { MotionProvider } from "@/components/motion-provider";
 import { Analytics } from "@vercel/analytics/next";
 
-const fontSans = Geist({
-  subsets: ["latin"],
-  variable: "--font-sans",
+const fontSans = localFont({
+  src: "../assets/og/geist-latin.woff2",
+  weight: "100 900",
+  variable: "--font-geist",
 });
 
-const fontMono = Geist_Mono({
-  subsets: ["latin"],
-  variable: "--font-mono",
+const fontMono = localFont({
+  src: "../assets/og/geist-mono-latin.woff2",
+  weight: "100 900",
+  variable: "--font-geist-mono",
 });
 
 const siteUrl = getSiteUrl();

@@ -1,20 +1,82 @@
 ---
-title: Schema
-description: The usage plugin owns four tables. Postgres is the first production database. SQLite uses the same conditional increment.
+title: Database setup
+description: Create the usage tables in PostgreSQL or SQLite with your existing database adapter.
 icon: Database
 ---
 
-| Table               | Role                                               |
-| ------------------- | -------------------------------------------------- |
-| `usage_budget`      | `id`, `used`, `limit_credits`                      |
-| `usage_hold`        | One reservation for a turn                         |
-| `usage_hold_budget` | Which budgets that hold charged                    |
-| `usage_turn_lock`   | One open turn per subject, agent, and user message |
+| Adapter | Supported peer          | Schema setup                                    |
+| ------- | ----------------------- | ----------------------------------------------- |
+| Drizzle | `>=1.0.0-rc.5 <2`       | Generate tables, then migrate with Drizzle Kit. |
+| Prisma  | `@prisma/client` 6 or 7 | Generate models, then run Prisma Migrate.       |
+| Kysely  | `^0.29.8`               | Call `migrate` on an empty database.            |
 
-Schema version: `USAGE_SCHEMA_VERSION`. A mismatch is `STORE_UNAVAILABLE`.
-The turn is denied.
+The plugin includes FumaDB and the adapters. Use `provider: "sqlite"` in
+place of `"postgresql"` for SQLite.
 
-Do not use MySQL until the conditional increment is correct there.
+## Drizzle
 
-A storage error is `STORE_UNAVAILABLE`. The turn is denied. It never
-allows one.
+```ts title="scripts/usage.mts"
+import { AgentUsage } from "@dimah-agent/usage";
+import { drizzleAdapter } from "@dimah-agent/usage/adapters/drizzle";
+import { runCli } from "@dimah-agent/usage/cli";
+
+await runCli(
+  AgentUsage.client(drizzleAdapter({ db: undefined, provider: "postgresql" })),
+);
+```
+
+```bash
+node scripts/usage.mts generate latest -o db/usage.ts
+```
+
+Include `db/usage.ts` in your Drizzle Kit schema, generate and apply a migration,
+then include the generated `relations` in your Drizzle instance.
+See the [SQLite example](https://github.com/dimah-kz/dimah-agent/blob/main/examples/with-nextjs/src/lib/db.ts)
+and the [runtime client](/docs/usage).
+
+## Prisma
+
+```ts title="scripts/usage.mts"
+import { AgentUsage } from "@dimah-agent/usage";
+import { prismaAdapter } from "@dimah-agent/usage/adapters/prisma";
+import { runCli } from "@dimah-agent/usage/cli";
+
+await runCli(
+  AgentUsage.client(
+    prismaAdapter({ prisma: undefined, provider: "postgresql" }),
+  ),
+);
+```
+
+```bash
+node scripts/usage.mts generate latest -o usage.prisma
+```
+
+Include the generated models in your Prisma schema, migrate, and regenerate
+the Prisma client. At runtime, pass the initialized `prisma` instance to
+`prismaAdapter`.
+
+## Kysely
+
+```ts
+import { AgentUsage, migrate } from "@dimah-agent/usage";
+import { kyselyAdapter } from "@dimah-agent/usage/adapters/kysely";
+
+const client = AgentUsage.client(kyselyAdapter({ db, provider: "postgresql" }));
+await migrate(client);
+```
+
+Run this during setup. It skips a matching schema and refuses to upgrade an
+existing version.
+
+## Tables
+
+| Table               | Contents                                                      |
+| ------------------- | ------------------------------------------------------------- |
+| `usage_budget`      | Balance and last applied limit for each budget.               |
+| `usage_hold`        | Reservation, status, expiry, token counts, and final charge.  |
+| `usage_hold_budget` | Every budget charged for a reservation.                       |
+| `usage_turn_lock`   | One lock per open turn, keyed by subject, agent, and message. |
+
+If the store is unavailable or the schema differs from `USAGE_SCHEMA_VERSION`,
+the plugin denies admission with `STORE_UNAVAILABLE`.

@@ -1,19 +1,29 @@
 ---
 title: Introducing dimah-agent
-description: The server backend for named agents. The browser sends a name. The server owns the model, the tools, and whether the turn starts.
+description: Use one server definition for a support chat and the jobs that run after it.
 date: 2026-12-23
 tags: [Announcement]
 authors: [dimah]
 ---
 
-The AI SDK already runs the turn. Apps still rewrite the door in front of
-it: session, agent name, tool filter, credit hold.
+A customer asks a question in chat. After the conversation ends, a job
+writes a summary for the support team. Both calls need the same model,
+the same permissions, and the same credit limit.
 
-dimah-agent is that door. One instance, `handler`, `api.generate`, and
-`usage()` when the app charges.
+Define `support` once with `dimahAgent()`. The chat sends messages to
+`/api/agent/support` through `useChat`. The job calls the same agent directly.
 
-```npm
-npm i @dimah-agent/server ai
+```ts
+const { text } = await agents.api.generate({
+  agent: "support",
+  subject: { id: customerId },
+  prompt: "Summarize this conversation:\n" + transcript,
+  idempotencyKey: jobId,
+});
 ```
 
-Start with the [Quickstart](/docs/quickstart).
+The AI SDK runs the model and tool loop. Your app supplies the session,
+tool permissions, and prices. With the [usage plugin](/docs/usage), both
+calls count against the customer's budget.
+
+The [quickstart](/docs/quickstart) builds the chat side of this example.

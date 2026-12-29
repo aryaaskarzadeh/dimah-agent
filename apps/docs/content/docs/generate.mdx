@@ -1,31 +1,45 @@
 ---
-title: generate
-description: api.generate runs a turn in process for a job, on the same begin path as handler.
+title: Background jobs
+description: Call an agent from server code with api.generate and receive the completed text and token usage.
 icon: Cpu
 ---
 
-```ts
-const result = await agents.api.generate({
-  agent: "support",
-  subject: { id: userId },
-  prompt: "Summarize the last ticket.",
-  idempotencyKey: jobId,
-});
+```ts title="jobs/summary.ts"
+import { agents } from "@/lib/agents";
 
-result.text;
-result.usage;
+export async function summarize(job: {
+  id: string;
+  userId: string;
+  transcript: string;
+}) {
+  const { text, usage } = await agents.api.generate({
+    agent: "support",
+    subject: { id: job.userId },
+    prompt: "Summarize this ticket:\n" + job.transcript,
+    idempotencyKey: job.id,
+  });
+
+  return { summary: text, tokens: usage.totalTokens };
+}
 ```
 
-The job passes the subject it already resolved. It does not read a cookie.
+The job supplies a trusted subject directly. The server skips `resolveSubject`
+and applies the same [turn checks](/docs/turn) as a chat request.
 
-`idempotencyKey` is the user message id for this turn. With `usage()`, a
-retry of a settled key is `TURN_SETTLED`.
+## Input
 
-| Field            |                                                 |
-| ---------------- | ----------------------------------------------- |
-| `agent`          | A name on the instance                          |
-| `subject`        | `{ id: string }`. Empty id → `SUBJECT_REQUIRED` |
-| `prompt`         | `string` or `ModelMessage[]`                    |
-| `idempotencyKey` | Required                                        |
+| Field            | Required value                                                      |
+| ---------------- | ------------------------------------------------------------------- |
+| `agent`          | A name defined on the server.                                       |
+| `subject`        | The caller with a nonempty `id` and any fields your callbacks need. |
+| `prompt`         | A string or an AI SDK `ModelMessage[]`.                             |
+| `idempotencyKey` | A nonempty string unique to the logical turn.                       |
 
-Unknown agent → `AGENT_UNKNOWN`.
+## Retries
+
+Reuse the key when retrying the same job. With [usage](/docs/usage/holds),
+an open turn throws `TURN_IN_PROGRESS` and a completed one throws `TURN_SETTLED`.
+Store the result in your job system if you need to retrieve it later.
+
+The server requires a key even without the plugin. In that case it keeps no
+ledger, so the job runner must handle duplicate calls.

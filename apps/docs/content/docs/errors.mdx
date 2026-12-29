@@ -1,18 +1,40 @@
 ---
 title: Errors
-description: Handler errors are JSON with a stable code and HTTP status. The catalog is the contract.
+description: The handler returns a JSON code and message when it rejects a turn before streaming.
 icon: CircleExclamationPoint
 ---
-
-Before any stream byte:
 
 ```json
 { "code": "SUBJECT_REQUIRED", "message": "Sign in to start this turn." }
 ```
 
-Throw `AgentError` from a plugin to deny a turn with a catalog code. A
-plain `Error` becomes `INTERNAL_ERROR`.
+Use `code` for branching. `agents.$ERROR_CODES` maps codes to HTTP statuses
+for the server and its installed plugins.
 
-<ErrorCodeTable />
+## Server
 
-Usage codes apply when `usage()` is installed.
+<ErrorCodeTable raisedBy="server" />
+
+## Usage plugin
+
+<ErrorCodeTable raisedBy="usage" />
+
+## Background jobs
+
+```ts
+import { AgentError } from "@dimah-agent/server";
+
+async function run(input: Parameters<typeof agents.api.generate>[0]) {
+  try {
+    return await agents.api.generate(input);
+  } catch (error) {
+    if (error instanceof AgentError && error.code === "TURN_SETTLED") {
+      return readSavedResult(input.idempotencyKey);
+    }
+    throw error;
+  }
+}
+```
+
+`readSavedResult` is your app's lookup. The usage ledger stores the charge,
+so save generated text separately if a retry needs it.

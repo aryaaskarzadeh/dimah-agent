@@ -1,27 +1,20 @@
 ---
 title: Quickstart
-description: Create one dimahAgent instance, mount handler, and point useChat at a named agent.
-icon: Rocket
+description: Connect a signed-in user to a streaming support agent in Next.js.
+icon: Zap
 ---
 
-Node.js 24 or newer. AI SDK 7. Any framework that can return the
-`Response` from `handler`.
+## Install
 
-### Install [step]
-
-```npm
-npm i @dimah-agent/server ai @ai-sdk/openai
+```bash
+npm i @dimah-agent/server ai@^7.1.15 @ai-sdk/openai @ai-sdk/react
 ```
 
-Add the usage plugin when the app charges:
+Use Node.js 24+ and the App Router. Set `OPENAI_API_KEY` in `.env.local`.
+The [Next.js example](https://github.com/dimah-kz/dimah-agent/tree/main/examples/with-nextjs)
+also runs locally with a mock model and no key.
 
-```npm
-npm i @dimah-agent/usage
-```
-
-Keep both `@dimah-agent/*` packages on the same version.
-
-### Create the instance [step]
+## Define the agent
 
 ```ts title="lib/agents.ts"
 import { openai } from "@ai-sdk/openai";
@@ -36,81 +29,64 @@ export const agents = dimahAgent({
   agents: {
     support: {
       model: openai("gpt-4.1-mini"),
-      policy: () => ({ tools: [] }),
+      instructions: "Answer support questions in one paragraph.",
     },
   },
 });
 ```
 
-`resolveSubject` is yours. Better Auth is an example, not a dependency.
-The library reads only `id`.
+This example uses an existing Better Auth session. With another auth library,
+replace the session lookup and return `{ id }` for the caller or `null` to
+deny access. The agent starts with no [tools](/docs/tools).
 
-Without `policy`, the allow-list is empty and the model sees no tools.
-Add [MCP](/docs/mcp) when the agent needs tools.
-
-### Mount the handler [step]
+## Mount the route
 
 ```ts title="app/api/agent/[...path]/route.ts"
 import { agents } from "@/lib/agents";
 
 export const POST = agents.handler;
-export const GET = agents.handler;
 ```
 
-Default mount: `/api/agent`. The turn route is `POST /api/agent/support`.
-Export `GET` when a plugin adds a GET endpoint.
+The key `support` becomes `POST /api/agent/support`. Other frameworks can
+pass a web `Request` to [`agents.handler`](/docs/handler) and return its `Response`.
 
-### Point useChat at the name [step]
+## Send a message
 
-```tsx title="components/chat.tsx"
+```tsx title="app/support/page.tsx"
 "use client";
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { useState } from "react";
 
-export function Chat() {
-  const [input, setInput] = useState("");
-  const { messages, sendMessage, status } = useChat({
-    transport: new DefaultChatTransport({ api: "/api/agent/support" }),
-  });
+const transport = new DefaultChatTransport({ api: "/api/agent/support" });
+
+export default function Support() {
+  const { messages, sendMessage, status, error } = useChat({ transport });
+  const busy = status === "submitted" || status === "streaming";
 
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!input.trim()) return;
-        void sendMessage({ text: input });
-        setInput("");
-      }}
-    >
+    <main>
       {messages.map((message) => (
-        <div key={message.id}>
-          {message.parts.map((part, index) =>
-            part.type === "text" ? <p key={index}>{part.text}</p> : null,
-          )}
-        </div>
+        <p key={message.id}>
+          <strong>{message.role} </strong>
+          {message.parts.map((part) => part.type === "text" && part.text)}
+        </p>
       ))}
-      <input
-        value={input}
-        onChange={(event) => setInput(event.target.value)}
-        disabled={status !== "ready"}
-      />
-    </form>
+      {error && <p role="alert">{error.message}</p>}
+      <form
+        action={(data) => {
+          const text = String(data.get("question")).trim();
+          if (text) void sendMessage({ text });
+        }}
+      >
+        <input name="question" aria-label="Question" required />
+        <button disabled={busy}>Send</button>
+      </form>
+    </main>
   );
 }
 ```
 
-The client sends messages. It does not send a model id or a provider key.
-
-## Check
-
-1. `POST /api/agent/support` with no session → `401` `SUBJECT_REQUIRED`.
-2. Signed-in send → UI message stream.
-3. `POST /api/agent/unknown` → `404` `AGENT_UNKNOWN`.
-
-## Next
-
-- [The turn](/docs/turn)
-- [Handler](/docs/handler)
-- [Usage](/docs/usage)
+Open `/support`, sign in, and send a question. The reply should stream into
+the page. Try the same request while signed out to verify that the server
+returns `401 SUBJECT_REQUIRED` before calling the model.

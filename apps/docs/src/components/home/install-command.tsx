@@ -1,32 +1,42 @@
 "use client";
 
 import { Check, Copy } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 export function InstallCommand({ command }: { command: string }) {
-  const [copied, setCopied] = useState(false);
+  const [status, setStatus] = useState("");
+  const codeRef = useRef<HTMLElement>(null);
+  const timeoutRef = useRef<number | undefined>(undefined);
 
   async function copy() {
-    await navigator.clipboard.writeText(command);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+    window.clearTimeout(timeoutRef.current);
+    try {
+      await navigator.clipboard.writeText(command);
+      setStatus("Copied");
+    } catch {
+      if (codeRef.current)
+        window.getSelection()?.selectAllChildren(codeRef.current);
+      setStatus("Copy manually");
+    }
+    timeoutRef.current = window.setTimeout(() => setStatus(""), 1800);
   }
 
   return (
     <button
       type="button"
+      className="install"
       onClick={copy}
-      className="inline-flex h-12 items-center gap-3 rounded-full border border-fd-border bg-fd-background px-5 font-mono text-sm text-fd-foreground transition-colors hover:bg-fd-muted"
+      aria-label={`Copy install command: ${command}`}
     >
-      <span className="text-fd-muted-foreground">$</span>
-      <span>{command}</span>
-      {copied ? (
-        <Check aria-hidden className="size-3.5 text-fd-muted-foreground" />
+      <span aria-hidden>$</span>
+      <code ref={codeRef}>{command}</code>
+      {status === "Copied" ? (
+        <Check aria-hidden size={16} />
       ) : (
-        <Copy aria-hidden className="size-3.5 text-fd-muted-foreground" />
+        <Copy aria-hidden size={16} />
       )}
-      <span className="sr-only">
-        {copied ? "Copied" : "Copy install command"}
+      <span className="copy-result" role="status">
+        {status}
       </span>
     </button>
   );

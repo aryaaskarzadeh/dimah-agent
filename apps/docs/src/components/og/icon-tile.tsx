@@ -35,7 +35,7 @@ export function IconTile({ icon }: { icon: IconNode }) {
       <svg
         fill="none"
         height={88}
-        stroke={colors.ink}
+        stroke={colors.signal}
         strokeLinecap="round"
         strokeLinejoin="round"
         strokeWidth={1.5}

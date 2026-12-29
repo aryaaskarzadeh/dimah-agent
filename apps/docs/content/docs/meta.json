@@ -1,17 +1,18 @@
 {
   "pages": [
+    "---Getting started---",
     "index",
     "quickstart",
     "turn",
     "---Server---",
+    "agents",
     "handler",
     "generate",
-    "agents",
     "tools",
     "mcp",
     "plugins",
     "errors",
     "---Usage---",
-    "usage"
+    "...usage"
   ]
 }

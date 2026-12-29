@@ -1,20 +1,32 @@
 ---
-title: Reserve before the model
-description: A balance check, then a model call, races. usage() reserves every budget in one transaction, or reserves none.
+title: When two turns share the last 100 credits
+description: A reservation keeps overlapping requests from spending the same balance.
 date: 2026-12-23
 tags: [Usage]
 authors: [dimah]
 ---
 
-Two requests read a balance of 100. Both see room for a hold of 80. Both
-call the provider. Both spend.
+Two tabs send a question at the same time. Each turn needs 80 credits to
+start. If both requests read a balance of 100 before either writes a
+charge, both can reach the provider.
 
-`usage()` does not check, then call. It increments `used` by `hold` only
-when `used <= limit - hold`, in one transaction, for every budget. One
-request wins. The other gets `QUOTA_EXCEEDED`.
+## Reserve before calling
 
-A hold is `pending`, then `liable` immediately before the provider, then
-`settled` or `released`. A crash after the provider accepted the call is
-not a refund.
+The [usage plugin](/docs/usage) increments `used` only when
+`used <= limit - hold`. If a turn draws on several budgets, the plugin
+reserves all of them in one transaction.
 
-The app still owns `quote` and `toCredits`. See [Holds](/docs/usage/holds).
+| Event                                            | Used | Remaining |
+| ------------------------------------------------ | ---- | --------- |
+| First tab reserves 80                            | 80   | 20        |
+| Second tab requests 80 and gets `QUOTA_EXCEEDED` | 80   | 20        |
+| First tab settles at 35                          | 35   | 65        |
+
+## What if the process stops?
+
+A reservation starts as `pending`. Just before generation it becomes
+`liable`. The provider may have accepted the call even if your server
+never received a response.
+
+[Expiry cleanup](/docs/usage/budgets) refunds a pending hold. For a liable
+hold with no final usage, it keeps the full 80 credits.

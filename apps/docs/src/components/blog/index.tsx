@@ -3,6 +3,7 @@ import type { TOCItemType } from "fumadocs-core/toc";
 import { TOCProvider } from "fumadocs-ui/components/toc";
 import {
   ArrowLeftIcon,
+  ArrowUpRight,
   ChevronLeftIcon,
   ChevronRightIcon,
   RssIcon,
@@ -15,15 +16,10 @@ import { formatDate } from "@/lib/date";
 import { enterDelay, enterPart } from "@/lib/motion";
 import { rssRoute } from "@/lib/shared";
 import { BlogAuthorAvatars } from "./author";
-import { BlogCover } from "./cover";
 import { BlogPanel } from "./panel";
+import { BlogCover } from "./cover";
 
-/**
- * A card's title link covers the whole card (`after:inset-0`), so the card
- * stays one link while its tags and avatars, raised above it, keep their own.
- */
-const stretchedLink =
-  "outline-none after:absolute after:inset-0 after:content-['']";
+const stretchedLink = "after:absolute after:inset-0 after:content-['']";
 
 /**
  * A card that lifts a little on hover. The lift is a `translate`, apart from
@@ -43,7 +39,7 @@ export function BlogShell({ className, children }: ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-12 sm:px-6 sm:py-16",
+        "mx-auto flex w-full max-w-4xl flex-col gap-10 px-4 py-12 sm:px-6 sm:py-16",
         className,
       )}
     >
@@ -52,84 +48,40 @@ export function BlogShell({ className, children }: ComponentProps<"div">) {
   );
 }
 
-/**
- * Posts as cards, newest first. `latest` is the URL of the newest post of the
- * blog, which wears a "Latest" badge wherever its card appears.
- */
-export function BlogCards({
-  posts,
-  latest,
-  className,
-  ...props
-}: ComponentProps<"div"> & { posts: BlogPost[]; latest?: string }) {
+export function BlogList({ posts }: { posts: BlogPost[] }) {
   return (
-    <div
-      {...props}
-      className={cn("grid gap-6 sm:grid-cols-2 lg:grid-cols-3", className)}
-    >
-      {/* Each card reveals as it scrolls into view, and cards in a row
-          follow one another. */}
-      {posts.map((post, index) => (
-        <Reveal key={post.url} delay={(index % 3) * 0.1} className="grid">
-          <BlogCard post={post} latest={post.url === latest} />
-        </Reveal>
+    <div className="divide-y border-y">
+      {posts.map((post) => (
+        <article
+          key={post.url}
+          className="group relative grid items-start gap-3 py-7 sm:grid-cols-[10rem_1fr_auto] sm:gap-6"
+        >
+          <div className="flex items-center gap-3 text-sm text-fd-muted-foreground sm:flex-col sm:items-start sm:pt-1">
+            {post.date && <BlogDate date={post.date} />}
+            <BlogTags tags={post.tags} className="relative z-10" />
+          </div>
+          <div>
+            <BlogCover post={post} className="mb-4 rounded-lg" />
+            <h2 className="text-xl font-semibold tracking-tight text-balance group-hover:text-(--signal-ink) sm:text-2xl">
+              <Link href={post.url} className={stretchedLink}>
+                {post.title}
+              </Link>
+            </h2>
+            <p className="mt-2 leading-6 text-pretty text-fd-muted-foreground">
+              {post.description}
+            </p>
+          </div>
+          <ArrowUpRight
+            aria-hidden
+            size={18}
+            className="mt-2 hidden text-(--signal) sm:block"
+          />
+        </article>
       ))}
     </div>
   );
 }
 
-/** A post's card: its cover when it has an `image`, then text. */
-export function BlogCard({
-  post,
-  latest = false,
-}: {
-  post: BlogPost;
-  latest?: boolean;
-}) {
-  return (
-    <article
-      className={cn(
-        cardHover,
-        // About square on a three-column row, with room for a longer title.
-        "group relative flex min-h-88 flex-col overflow-hidden rounded-2xl border bg-background has-focus-visible:ring-2 has-focus-visible:ring-fd-ring",
-      )}
-    >
-      <BlogCover post={post} className="border-b" />
-      <div className="flex flex-1 flex-col p-7">
-        <div className="mb-5 flex flex-wrap items-center gap-1.5">
-          {latest ? <LatestBadge /> : null}
-          <BlogTags tags={post.tags} className="relative z-10" />
-        </div>
-        <h2 className="text-xl leading-snug font-semibold tracking-tight text-balance">
-          <Link href={post.url} className={stretchedLink}>
-            {post.title}
-          </Link>
-        </h2>
-        {post.description ? (
-          <p className="mt-3 line-clamp-3 text-sm leading-6 text-fd-muted-foreground">
-            {post.description}
-          </p>
-        ) : null}
-        <BlogByline post={post} className="mt-auto pt-8" />
-      </div>
-    </article>
-  );
-}
-
-/** Marks the newest post's card. */
-function LatestBadge() {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-fd-border bg-fd-muted px-2.5 py-0.5 text-xs font-medium text-fd-foreground">
-      <span aria-hidden className="size-1.5 rounded-full bg-fd-foreground" />
-      Latest
-    </span>
-  );
-}
-
-/**
- * Avatars, author names, date, and reading time. The avatars sit above a
- * card's stretched link, so they open the author card instead of the post.
- */
 export function BlogByline({
   post,
   size = "default",
@@ -199,14 +151,14 @@ export function BlogPage({ toc, className, ...props }: BlogPageProps) {
     <article
       {...props}
       className={cn(
-        "mx-auto flex w-full max-w-225 flex-col gap-6 px-4 py-8",
+        "mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8",
         // room for the panel
-        toc && "pb-24",
+        toc?.length && "pb-24",
         className,
       )}
     />
   );
-  if (!toc) return article;
+  if (!toc?.length) return article;
 
   return (
     <TOCProvider toc={toc}>
@@ -354,9 +306,9 @@ function TagChip({
       style={enterDelay(row.start + index * row.step)}
       className={cn(
         enterPart,
-        "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors",
+        "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors",
         current
-          ? "border-fd-foreground bg-fd-foreground text-background"
+          ? "bg-fd-primary/10 text-fd-primary"
           : "bg-background text-fd-muted-foreground hover:bg-fd-accent hover:text-fd-accent-foreground",
       )}
     >

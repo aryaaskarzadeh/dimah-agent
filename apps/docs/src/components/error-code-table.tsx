@@ -27,12 +27,10 @@ export function ErrorCodeTable({ raisedBy }: ErrorCodeTableProps) {
   const entries = catalogEntries(raisedBy);
 
   return (
-    <table>
+    <table className="error-list">
       <thead>
         <tr>
-          <th>
-            <code>code</code>
-          </th>
+          <th>Code</th>
           <th>HTTP</th>
           <th>When</th>
         </tr>

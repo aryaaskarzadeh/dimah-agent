@@ -4,5 +4,5 @@
  */
 export const themeColors = {
   light: "#ffffff",
-  dark: "#0a0a0a",
+  dark: "#131313",
 } as const;

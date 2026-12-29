@@ -1,6 +1,6 @@
 import { OgCard } from "@/components/og/og-card";
-import { TurnPanel } from "@/components/og/turn-panel";
-import { packageVersion, siteDescription, siteTagline } from "@/lib/shared";
+import { ServerArt } from "@/components/home/server-art";
+import { packageVersion } from "@/lib/shared";
 
 export function HeroCard({
   eyebrow,
@@ -13,12 +13,18 @@ export function HeroCard({
 }) {
   return (
     <OgCard
-      art={<TurnPanel />}
-      badge={version ? `v${packageVersion}` : undefined}
-      description={siteDescription}
+      art={
+        <div style={{ display: "flex", width: 470, height: 366 }}>
+          <ServerArt />
+        </div>
+      }
+      badge={
+        version && packageVersion !== "0.0.0" ? `v${packageVersion}` : undefined
+      }
       eyebrow={eyebrow}
       path={path}
-      title={siteTagline}
+      title="The server your"
+      titleTail="AI SDK chat talks to."
     />
   );
 }

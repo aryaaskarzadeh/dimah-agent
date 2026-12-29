@@ -1,21 +1,48 @@
 ---
-title: Tools
-description: policy returns the allow-list. The server deletes every other tool, then intersects the list again on every prepareStep.
-icon: Shield
+title: Tool permissions
+description: The server exposes only tools that the agent connects and the caller may use.
+icon: ShieldCheck
 ---
 
 ```ts
-policy: async ({ subject }) => {
-  const plan = await planFor(subject.id);
-  return { tools: plan.tools };
+import type { AgentDefinition } from "@dimah-agent/server";
+
+export const support: AgentDefinition = {
+  model,
+  connect: () => ({ tools: { search_code, create_issue } }),
+  async policy({ subject }) {
+    const plan = await planFor(subject.id);
+    return {
+      tools: plan.canWrite ? ["search_code", "create_issue"] : ["search_code"],
+    };
+  },
 };
 ```
 
-The server keeps only those names from `connect`. `activeTools` alone is
-not enough: `prepareStep` can turn a tool back on. The server wraps
-`prepareStep` and intersects the allow-list on every step.
+Here `search_code` and `create_issue` are AI SDK tools defined by your app.
+For remote tools, return the same shape from an [MCP connection](/docs/mcp).
 
-Without `policy`, the allow-list is empty.
+## Which tools reach the model?
 
-A name in `policy` that `connect` did not return is ignored. The model
-sees the intersection.
+| Connected tools | Allowed by policy | Available to the model |
+| --------------- | ----------------- | ---------------------- |
+| Search, create  | Search            | Search                 |
+| Search          | Search, create    | Search                 |
+| Search, create  | No policy         | None                   |
+| No connection   | Search            | None                   |
+
+The server removes disallowed tools before calling the AI SDK. A turn with
+an empty list can still generate text.
+
+## Narrow a step
+
+```ts
+const prepareStep = () => ({
+  activeTools: ["search_code", "create_issue"],
+});
+```
+
+Pass `prepareStep` on the agent definition. For a read-only caller, the server
+removes `create_issue` from this result on every step. A tool name grants
+access to the function. Check access to individual resources inside that
+function using the caller's identity.

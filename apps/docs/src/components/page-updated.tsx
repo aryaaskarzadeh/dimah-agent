@@ -1,4 +1,4 @@
-import { EditOnGitHub } from "fumadocs-ui/layouts/spacious/page";
+import { EditOnGitHub } from "fumadocs-ui/layouts/notebook/page";
 import { cn } from "cn";
 import { formatDate } from "@/lib/date";
 

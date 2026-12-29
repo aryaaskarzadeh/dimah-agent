@@ -22,7 +22,7 @@ export interface OgCardProps {
   eyebrow?: string;
   title: string;
   /**
-   * Second title line in muted ink, as the landing page sets its heading.
+   * Second title line, as the landing page sets its heading.
    * With it, both lines keep to one line each at `heroTitleSize`.
    */
   titleTail?: string;
@@ -39,7 +39,7 @@ export interface OgCardProps {
 
 /**
  * The hero title's size. At 58px, 10.8em of Geist semibold fills the text
- * column beside the upload panel, and a character averages about 0.47em, so
+ * column beside the illustration, and a character averages about 0.47em, so
  * a longer line steps the size down until it fits on one line.
  */
 function heroTitleSize(...lines: string[]) {
@@ -115,7 +115,7 @@ export function OgCard({
             {titleTail ? (
               <>
                 <div style={{ whiteSpace: "nowrap" }}>{title}</div>
-                <div style={{ color: colors.inkMuted, whiteSpace: "nowrap" }}>
+                <div style={{ color: colors.ink, whiteSpace: "nowrap" }}>
                   {titleTail}
                 </div>
               </>

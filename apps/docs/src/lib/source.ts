@@ -89,7 +89,7 @@ export async function getLLMText(page: InferPageType<typeof source>) {
 
   return `# ${page.data.title} (${origin}${page.url})
 
-${absolute}`;
+${page.data.description ?? ""}\n\n${absolute}`;
 }
 
 export function orderPagesForLlms<T extends { url: string }>(pages: T[]): T[] {

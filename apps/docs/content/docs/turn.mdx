@@ -1,34 +1,34 @@
 ---
 title: The turn
-description: handler and api.generate share one begin path. Plugins admit, the server filters tools, then the model runs.
+description: A turn is one message or job and all the model and tool steps that follow.
 icon: Waypoints
 ---
 
-Every turn, HTTP or in-process, runs the same path.
+|             | Browser chat                  | Background job                   |
+| ----------- | ----------------------------- | -------------------------------- |
+| Entry       | [`handler`](/docs/handler)    | [`api.generate`](/docs/generate) |
+| Caller      | Session from `resolveSubject` | Subject supplied by the job      |
+| Turn ID     | Last user message ID          | `idempotencyKey`                 |
+| AI SDK call | `streamText`                  | `generateText`                   |
 
-1. Resolve the subject. Missing → `SUBJECT_REQUIRED`.
-2. Look up the agent name. Unknown → `AGENT_UNKNOWN`.
-3. Run plugin `admit`. `usage()` reserves every budget, or reserves none.
-4. `connect` opens tools for that subject.
-5. `policy` returns the allow-list. Other tools are deleted.
-6. Plugin `beforeProvider`. `usage()` marks the hold `liable`.
-7. `streamText` or `generateText`.
-8. Plugin `settle` from provider `usage`, or `release` / `abandon`.
+## Before the model runs
 
-A plugin must not start the model.
+1. The server checks the caller, agent name, and turn ID. For HTTP it also validates the messages.
+2. Plugins run `admit` in order. With [usage](/docs/usage), every budget must cover its reservation.
+3. `connect` loads tools for the caller. The server keeps only the names returned by [`policy`](/docs/tools).
+4. Plugins run `beforeProvider`. The usage plugin marks the reservation as `liable`.
 
-`handler` streams the AI SDK UI message stream. `api.generate` returns
-`{ text, usage }`. A job must not fake a `Request` and must not call
-`streamText` itself.
+## During generation
 
-## Failure
+The AI SDK runs the tool loop. Before each step the server limits `activeTools` to
+the original allow-list, even if `prepareStep` requests more tools. The default
+limit is eight steps.
 
-| When                        | Hold, with `usage()`                                    |
-| --------------------------- | ------------------------------------------------------- |
-| `admit` throws              | Nothing reserved, or the store denied the turn          |
-| `connect` throws            | A `pending` hold is released                            |
-| Abort with finished steps   | Settled from those steps' tokens                        |
-| Abort with no finished step | Hold stays until `releaseExpired` keeps the full amount |
-| Store error                 | Turn denied. Never allowed                              |
+## When the turn ends
 
-See [Holds](/docs/usage/holds).
+The server passes total token usage to `settle` and closes the tool connection.
+A chat receives a UI message stream. A job receives `{ text, usage }`.
+
+If tool setup fails, the usage plugin releases the pending reservation.
+If the stream stops early, the charge depends on which steps finished.
+See [holds and retries](/docs/usage/holds).

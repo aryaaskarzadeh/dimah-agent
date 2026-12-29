@@ -1,29 +1,60 @@
 ---
-title: Agents
-description: Each key in agents is a name the browser may send. The definition holds the model and the rules for that name.
-icon: Bot
+title: Named agents
+description: Each key in the agents object gives a model and its rules a name.
+icon: Box
 ---
 
 ```ts
-agents: {
-  support: {
-    model: openai("gpt-4.1-mini"),
-    instructions: "You are the support agent.",
-    maxSteps: 8,
-    connect,
-    policy,
-    prepareStep,
+import { dimahAgent } from "@dimah-agent/server";
+
+export const agents = dimahAgent({
+  resolveSubject,
+  agents: {
+    support: {
+      model,
+      instructions: "Use the repository to answer support questions.",
+      connect,
+      policy: () => ({ tools: ["search_code"] }),
+    },
+    summary: {
+      model,
+      instructions: "Summarize the conversation in three sentences.",
+    },
   },
-}
+});
 ```
 
-The browser sends `support`. It does not send the model.
+The same model serves both agents. Only `support` can search the repository.
+The client selects the agent by URL, for example `/api/agent/summary`.
 
-| Option         | Default         |                                                            |
-| -------------- | --------------- | ---------------------------------------------------------- |
-| `model`        | required        | AI SDK `LanguageModel`. Keys stay in the app               |
-| `instructions` | —               | System instructions                                        |
-| `maxSteps`     | `8`             | Tool-loop ceiling. The AI SDK default stops after one step |
-| `connect`      | —               | Opens tools for this subject. See [MCP](/docs/mcp)         |
-| `policy`       | `{ tools: [] }` | Allow-list. See [Tools](/docs/tools)                       |
-| `prepareStep`  | —               | App hook. The server intersects the allow-list after it    |
+## Instance options
+
+Create one `dimahAgent(options)` instance on the server.
+
+| Option               | Default        | Purpose                                                |
+| -------------------- | -------------- | ------------------------------------------------------ |
+| `resolveSubject`     | Required       | Read the HTTP request and return the caller or `null`. |
+| `agents`             | Required       | Map names to agent definitions.                        |
+| `plugins`            | `[]`           | Install [plugins](/docs/plugins) in execution order.   |
+| `basePath`           | `"/api/agent"` | Mount all HTTP routes under this path.                 |
+| `maxRequestBodySize` | `1048576`      | Limit the body size in bytes.                          |
+
+## Agent options
+
+| Option         | Default  | Purpose                                                     |
+| -------------- | -------- | ----------------------------------------------------------- |
+| `model`        | Required | An AI SDK `LanguageModel`.                                  |
+| `instructions` | Unset    | System instructions for the model.                          |
+| `maxSteps`     | `8`      | Maximum number of model steps in a turn.                    |
+| `connect`      | Unset    | Load [tools](/docs/tools) and an optional cleanup function. |
+| `policy`       | No tools | Return the names the caller may use.                        |
+| `prepareStep`  | Unset    | Adjust an AI SDK step within the allowed tools.             |
+
+## Subject
+
+`resolveSubject({ request })` can return a value or a promise. Give each
+caller a stable `id`. Include fields such as `orgId` when a policy needs
+them. A [background job](/docs/generate) supplies the same shape directly.
+
+Returning `{ tools: [] }` from `policy` still allows a text response. To
+deny the entire turn, reject it in an [admission hook](/docs/plugins).

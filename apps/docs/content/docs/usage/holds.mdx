@@ -1,29 +1,39 @@
 ---
-title: Holds
-description: A hold is pending, then liable before the provider, then settled or released. A crash after the provider accepted the call is not a refund.
+title: Holds and retries
+description: A hold reserves credits and tracks whether a repeated request may start another turn.
 icon: Lock
 ---
 
-| Status     | Meaning                                                     |
-| ---------- | ----------------------------------------------------------- |
-| `pending`  | Reserved. The provider has not been called                  |
-| `liable`   | The provider was called                                     |
-| `settled`  | Usage arrived. `used` moved from the hold to actual credits |
-| `released` | The provider was never called. The hold was refunded        |
+With 100 credits left and a hold of 80, two overlapping requests compete for
+the same balance. The first reservation leaves 20. The second fails with
+`402 QUOTA_EXCEEDED` while the first is open.
 
-A pending hold expires by releasing. A liable hold expires by keeping the
-full amount.
+## Hold states
 
-Settlement writes `used = used - reserved + actual`, even when `actual`
-is greater than the hold or the result passes `limit`.
+| State      | Effect on the budget                                                     |
+| ---------- | ------------------------------------------------------------------------ |
+| `pending`  | Every budget includes the reservation while tools are set up.            |
+| `liable`   | The server is about to call the provider. The full hold remains charged. |
+| `settled`  | The final charge replaces the reservation.                               |
+| `released` | A pending reservation has been refunded.                                 |
 
-## Replay
+A tool connection failure releases a pending hold. If a stream is aborted,
+the plugin settles from completed steps that reported tokens. Without
+those totals, a liable hold remains open until [expiry cleanup](/docs/usage/budgets)
+keeps the full reservation.
 
-The key is subject, agent, and user message id. The chat id is not a key.
+## Retry or regenerate
 
-| Case                                                       | Result                |
-| ---------------------------------------------------------- | --------------------- |
-| Same `submit-message` or `generate` while the hold is open | `TURN_IN_PROGRESS`    |
-| Same `submit-message` or `generate` after settle           | `TURN_SETTLED`        |
-| `regenerate-message` after settle                          | Reserves again        |
-| A `released` hold                                          | May be reserved again |
+The key combines the subject ID, agent name, and last user message ID.
+[Jobs](/docs/generate) supply `idempotencyKey` in place of the message ID.
+A chat ID spans multiple turns.
+
+| Existing hold     | Request with the same key | Outcome                         |
+| ----------------- | ------------------------- | ------------------------------- |
+| Pending or liable | Any                       | `409 TURN_IN_PROGRESS`          |
+| Settled           | Submit or generate        | `409 TURN_SETTLED`              |
+| Settled           | `regenerate-message`      | Reserve again for a new answer. |
+| Released          | Retry                     | May reserve again.              |
+
+Keep the key stable across network retries. A new key counts as a separate
+turn and can incur another charge.

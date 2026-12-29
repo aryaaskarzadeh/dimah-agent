@@ -16,20 +16,20 @@ export const metadata: Metadata = {
 const destinations = [
   {
     icon: BookOpen,
-    title: "Introduction",
-    body: "Named agents, the turn path, and the two packages.",
+    title: "Overview",
+    body: "Choose a package and see how a turn works.",
     href: "/docs",
   },
   {
     icon: Rocket,
     title: "Quickstart",
-    body: "Mount a named agent in a few minutes.",
+    body: "Build a streaming support chat.",
     href: "/docs/quickstart",
   },
   {
     icon: Rss,
     title: "Blog",
-    body: "Notes on the turn path and credit holds.",
+    body: "Read design notes and examples.",
     href: "/blog",
   },
 ];

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { cn } from "cn";
 import {
   BlogBackLink,
-  BlogCards,
+  BlogList,
   BlogDescription,
   BlogHeader,
   BlogShell,
@@ -55,7 +55,7 @@ export default async function Page(props: PageProps<"/blog/tags/[tag]">) {
           className="pt-1"
         />
       </BlogHeader>
-      <BlogCards posts={result.posts} latest={posts[0]?.url} />
+      <BlogList posts={result.posts} />
     </BlogShell>
   );
 }

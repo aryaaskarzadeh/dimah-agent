@@ -18,7 +18,7 @@ export const rssRoute = "/rss.xml";
 export const siteTagline = "The server backend for named agents";
 export const siteTitle = `${appName} — ${siteTagline}`;
 export const siteDescription =
-  "The server your AI SDK chat talks to. The browser sends an agent name. The server owns the model, the tools, and whether the turn starts.";
+  "The browser sends an agent name. The server owns the model, the tools, and whether the turn starts.";
 
 export const siteKeywords = [
   "dimah-agent",
@@ -62,6 +62,8 @@ export const npmPackageUrls = [
 export function githubRepoUrl() {
   return `https://github.com/${gitConfig.user}/${gitConfig.repo}`;
 }
+
+export const exampleUrl = `${githubRepoUrl()}/tree/${gitConfig.branch}/examples/with-nextjs`;
 
 export function githubContentUrl(file: string, mode: "view" | "edit") {
   const action = mode === "edit" ? "edit" : "blob";

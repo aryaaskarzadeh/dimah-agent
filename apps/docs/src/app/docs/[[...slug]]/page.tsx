@@ -11,7 +11,7 @@ import {
   DocsTitle,
   MarkdownCopyButton,
   ViewOptionsPopover,
-} from "fumadocs-ui/layouts/spacious/page";
+} from "fumadocs-ui/layouts/notebook/page";
 import { notFound } from "next/navigation";
 import { getMDXComponents } from "@/components/mdx";
 import type { Metadata } from "next";
@@ -27,8 +27,6 @@ import { getSiteUrl } from "@/lib/site-url";
 import { JsonLd } from "@/components/json-ld";
 import { PageUpdated } from "@/components/page-updated";
 import { documentTitle, sectionName } from "@/lib/source/navigation";
-import { enterPart } from "@/lib/motion";
-import { cn } from "cn";
 
 export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
   const params = await props.params;
@@ -53,24 +51,32 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
           crumbs: getPageBreadcrumbs(page),
         })}
       />
-      <DocsPage toc={toc} full={page.data.full}>
-        <DocsTitle className={enterPart}>{page.data.title}</DocsTitle>
-        <DocsDescription className={cn(enterPart, "mb-0 motion-safe:delay-75")}>
+      <DocsPage
+        toc={toc}
+        full={page.data.full}
+        breadcrumb={{ enabled: false }}
+        footer={{ className: "docs-pager" }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="section-name">{sectionName(page.path)}</span>
+          <div className="flex items-center gap-1">
+            <MarkdownCopyButton
+              markdownUrl={markdownUrl}
+              className="copy-doc"
+            />
+            <ViewOptionsPopover
+              markdownUrl={markdownUrl}
+              githubUrl={githubContentUrl(contentFile, "view")}
+            />
+          </div>
+        </div>
+        <DocsTitle className="text-4xl font-semibold tracking-[-0.045em] sm:text-[2.625rem]">
+          {page.data.title}
+        </DocsTitle>
+        <DocsDescription className="mb-2 leading-relaxed text-pretty">
           {page.data.description}
         </DocsDescription>
-        <div
-          className={cn(
-            enterPart,
-            "flex flex-row flex-wrap items-center gap-2 border-b pb-6 motion-safe:delay-100",
-          )}
-        >
-          <MarkdownCopyButton markdownUrl={markdownUrl} />
-          <ViewOptionsPopover
-            markdownUrl={markdownUrl}
-            githubUrl={githubContentUrl(contentFile, "view")}
-          />
-        </div>
-        <DocsBody className={cn(enterPart, "motion-safe:delay-150")}>
+        <DocsBody>
           <MDX
             components={getMDXComponents({
               a: createRelativeLink(source, page),

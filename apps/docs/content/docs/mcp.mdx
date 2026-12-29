@@ -1,34 +1,53 @@
 ---
-title: MCP
-description: connect opens MCP for the subject and returns tools plus close. The library never sees a raw token.
+title: MCP connections
+description: Load tools from an MCP server with credentials scoped to the current caller.
 icon: Plug
 ---
 
-```ts
-import { createMCPClient } from "@ai-sdk/mcp";
+```bash
+npm i @ai-sdk/mcp
+```
 
-async connect({ subject }) {
+## Open a connection
+
+```ts title="lib/connect.ts"
+import { createMCPClient } from "@ai-sdk/mcp";
+import type { AgentDefinition } from "@dimah-agent/server";
+import { mcpToken } from "./credentials";
+
+export const connect: AgentDefinition["connect"] = async ({ subject }) => {
+  const token = await mcpToken(subject.id);
   const mcp = await createMCPClient({
     transport: {
       type: "http",
       url: process.env.MCP_URL!,
-      headers: { Authorization: `Bearer ${mcpToken(subject.id)}` },
+      headers: { Authorization: `Bearer ${token}` },
     },
   });
-  return {
-    tools: await mcp.tools(),
-    close: () => mcp.close(),
-  };
-}
+
+  try {
+    return { tools: await mcp.tools(), close: () => mcp.close() };
+  } catch (error) {
+    await mcp.close().catch(() => {});
+    throw error;
+  }
+};
 ```
 
-`mcpToken` is yours. The library does not mint or store it.
+Set `MCP_URL` on the server. Implement `mcpToken` in your app to get the
+caller's credential. Jobs also call `connect`, so use `subject` as the
+identity even when there is no HTTP request.
 
-`connect` runs after plugins admit the turn. `close` runs when the turn
-ends. A close error does not hide the turn result.
+## Allow specific tools
 
-A `connect` failure releases a usage hold that is still `pending`.
+```ts
+const support = {
+  model,
+  connect,
+  policy: () => ({ tools: ["search_code"] }),
+};
+```
 
-Without `connect`, the agent has no tools.
-
-Then [policy](/docs/tools) drops every name the plan does not allow.
+[Tool permissions](/docs/tools) apply after discovery. When the turn ends,
+the server calls `close` once. If discovery fails before `connect` returns,
+the catch block closes the client and the usage plugin releases any pending hold.

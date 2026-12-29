@@ -1,41 +1,52 @@
 ---
 title: Plugins
-description: A plugin may admit, settle, or observe a turn, and may add HTTP endpoints. It must not start the model.
+description: Plugins can check a turn, record usage, and add methods or HTTP routes to an instance.
 icon: Puzzle
 ---
 
 ```ts
-plugins: [usage({ client, quote, toCredits, canReadBudget })];
+const agents = dimahAgent({
+  resolveSubject,
+  agents: { support: { model } },
+  plugins: [usage({ client, quote, toCredits, canReadBudget })],
+});
 ```
 
-[`usage()`](/docs/usage) is the first plugin. A third-party plugin SDK is
-not published yet.
+The [usage plugin](/docs/usage) adds `agents.usage` and a budget route.
+Only the server starts the model.
 
-## Hooks
+## Turn hooks
 
-| Hook             | When                                              |
-| ---------------- | ------------------------------------------------- |
-| `admit`          | Before the provider. Throw `AgentError` to deny   |
-| `beforeProvider` | Immediately before `streamText` or `generateText` |
-| `settle`         | Provider usage arrived                            |
-| `release`        | The provider was never called                     |
-| `abandon`        | The provider was called and usage never arrived   |
+| Hook             | When it runs                                               |
+| ---------------- | ---------------------------------------------------------- |
+| `admit`          | Before tool setup. Throw an `AgentError` to deny the turn. |
+| `beforeProvider` | After the tool check, just before generation.              |
+| `settle`         | When the AI SDK reports usage.                             |
+| `release`        | When setup fails after admission and before generation.    |
+| `abandon`        | When generation throws after the turn becomes liable.      |
 
-Admission runs in plugin order. Release and abandon run in reverse.
+Hooks receive `subject`, `agent`, `userMessageId`, `trigger`, and the HTTP
+`request` when present. `settle` also receives `usage`. Hooks run in plugin
+order except for `release` and `abandon`, which run in reverse.
 
 ## Endpoints
 
 ```ts
 import { createAgentEndpoint } from "@dimah-agent/server";
 
-createAgentEndpoint("/billing/status", { method: "GET" }, async (ctx) => {
-  return { subject: ctx.subject.id };
-});
+const account = {
+  id: "account",
+  endpoints: {
+    me: createAgentEndpoint("/account/me", { method: "GET" }, (ctx) => {
+      return { id: ctx.subject.id };
+    }),
+  },
+};
 ```
 
-The path must sit under `/{pluginId}/`. The subject is resolved before
-the handler runs. Plugin `api` is mounted on the instance under `id`.
-`usage()` mounts `agents.usage`.
+Add `account` to `plugins` and export the [GET handler](/docs/handler).
+`GET /api/agent/account/me` resolves the subject before calling the endpoint.
 
-Plugin id: a lowercase letter, then letters, digits, or hyphens. Reserved:
-`handler`, `api`, `routes`, `$ERROR_CODES`.
+Use a unique plugin ID of up to 63 lowercase letters, digits, or hyphens,
+starting with a letter. The instance reserves `handler`, `api`, `routes`, and
+`$ERROR_CODES`. Each endpoint path must begin with the plugin's own ID segment.

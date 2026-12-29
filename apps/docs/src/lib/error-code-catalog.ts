@@ -16,28 +16,25 @@ const STATUS = { ...SERVER_ERROR_STATUS, ...USAGE_ERROR_STATUS };
  */
 export const WHEN = {
   SUBJECT_REQUIRED:
-    "The request has no subject. `resolveSubject` returned `null`.",
-  AGENT_UNKNOWN: "The URL names an agent that is not on the instance.",
-  ROUTE_NOT_FOUND: "No handler route matches the request.",
+    "The caller has no session or the job has an empty subject ID.",
+  AGENT_UNKNOWN: "The agent name is missing from the server configuration.",
+  ROUTE_NOT_FOUND: "No route matches the request path.",
   MESSAGE_ID_REQUIRED:
-    "The body has no user message id, or `generate` has no `idempotencyKey`.",
-  INVALID_BODY:
-    "The body is not JSON, or `messages` failed `validateUIMessages`.",
-  REQUEST_TOO_LARGE: "The request body is larger than `maxRequestBodySize`.",
-  UNSUPPORTED_MEDIA_TYPE: "The body is not `application/json`.",
-  METHOD_NOT_ALLOWED: "The route does not serve this HTTP method.",
-  STREAM_NOT_RESUMABLE:
-    "The body asked to resume a stream. This handler does not.",
-  INTERNAL_ERROR: "The turn failed for a reason that is not a catalog code.",
-  QUOTA_EXCEEDED: "A budget cannot cover this turn's hold.",
-  TURN_IN_PROGRESS:
-    "A hold for this subject, agent, and user message is still open.",
-  TURN_SETTLED:
-    "This user message already settled. A retry does not spend again.",
-  STORE_UNAVAILABLE: "The usage store failed. The turn is denied.",
+    "The turn has no user message ID or the job has no `idempotencyKey`.",
+  INVALID_BODY: "The JSON, trigger, or message list is invalid.",
+  REQUEST_TOO_LARGE: "The request exceeds `maxRequestBodySize`.",
+  UNSUPPORTED_MEDIA_TYPE: "The request needs `Content-Type: application/json`.",
+  METHOD_NOT_ALLOWED: "The route does not accept this HTTP method.",
+  STREAM_NOT_RESUMABLE: "The client requested `resume-stream`.",
+  INTERNAL_ERROR: "An unexpected error occurred before streaming.",
+  QUOTA_EXCEEDED: "A budget cannot cover the full hold.",
+  TURN_IN_PROGRESS: "A turn with the same key is still open.",
+  TURN_SETTLED: "The ledger already settled this turn.",
+  STORE_UNAVAILABLE:
+    "The ledger operation failed or the schema version differs.",
   QUOTE_INVALID:
-    "`quote` or `toCredits` returned a value the ledger cannot use.",
-  FORBIDDEN: "`canReadBudget` refused this budget id.",
+    "Check the amounts, budget IDs, and return value of `toCredits`.",
+  FORBIDDEN: "`canReadBudget` denied this budget read.",
 } satisfies Record<ErrorCode, string>;
 
 export type ErrorCodeTableProps = {
@@ -69,7 +66,5 @@ export function errorCodeTableMarkdown(
     const when = WHEN[entry.code].replaceAll("|", "\\|");
     return `| \`${entry.code}\` | ${entry.status} | ${when} |`;
   });
-  return ["| `code` | HTTP | When |", "| --- | --- | --- |", ...rows].join(
-    "\n",
-  );
+  return ["| Code | HTTP | When |", "| --- | --- | --- |", ...rows].join("\n");
 }

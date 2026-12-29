@@ -5,8 +5,7 @@ import { blogAuthors, blogSource } from "@/lib/source";
 import { appName, blogImageRoute, blogRoute, rssRoute } from "@/lib/shared";
 import { getSiteUrl } from "@/lib/site-url";
 
-export const blogDescription =
-  "Notes on named agents, credit holds, and the turn path.";
+export const blogDescription = "Design notes and examples from dimah-agent.";
 
 /** `alternates.types` entry that points feed readers at the RSS feed. */
 export const blogFeed = {
@@ -85,7 +84,7 @@ export async function getBlogLLMText(page: BlogPage) {
 
   return `# ${page.data.title} (${origin}${page.url})
 
-${absolute}`;
+${page.data.description ?? ""}\n\n${absolute}`;
 }
 
 export const blogTagsDescription = "Notes by topic.";

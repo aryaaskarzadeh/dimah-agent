@@ -1,5 +1,4 @@
 {
   "title": "Usage",
-  "icon": "Wallet",
-  "pages": ["index", "holds", "quote", "budgets", "schema"]
+  "pages": ["index", "schema", "quote", "holds", "budgets"]
 }

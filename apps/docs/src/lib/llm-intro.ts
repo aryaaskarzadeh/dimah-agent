@@ -4,24 +4,24 @@ import {
   npmPackageUrls,
   xProfileUrl,
 } from "./shared";
-import { getSiteUrl, PRODUCTION_SITE_ORIGIN } from "./site-url";
+import { getSiteUrl } from "./site-url";
 
 export const LLM_PAGE_PRIORITY = [
   "/docs",
   "/docs/quickstart",
   "/docs/turn",
+  "/docs/agents",
   "/docs/handler",
   "/docs/generate",
-  "/docs/agents",
   "/docs/tools",
   "/docs/mcp",
   "/docs/plugins",
   "/docs/errors",
   "/docs/usage",
-  "/docs/usage/holds",
-  "/docs/usage/quote",
-  "/docs/usage/budgets",
   "/docs/usage/schema",
+  "/docs/usage/quote",
+  "/docs/usage/holds",
+  "/docs/usage/budgets",
 ] as const;
 
 export const llmMarkdownHeaders = {
@@ -64,22 +64,16 @@ export function toMarkdownTwinUrls(markdown: string, origin: string) {
 export function llmDecisionSheet(): string {
   return `# dimah-agent
 
-> The server backend for named agents. The browser sends an agent name. The server owns the model, the tools, and whether the turn starts. The AI SDK runs the model call, the tool loop, and useChat.
+> The server backend for named agents. The AI SDK runs the model and tool loop.
 
-One \`dimahAgent()\` instance. \`handler\` for HTTP. \`api.generate\` for a job. Both use one begin path. \`usage()\` reserves credits before the provider. The app keeps session, plans, prices, keys, and the database.
+Use Node.js 24+ with \`@dimah-agent/server\` and \`ai@^7.1.15\`. Install \`@dimah-agent/usage\` at the same version as the server for credit accounting.
 
-Install: \`npm i @dimah-agent/server ai\`. Charge with \`npm i @dimah-agent/usage\`. Same version on both \`@dimah-agent/*\` packages. Node 24+. Peer \`ai\` ^7.1.15.
-
-- Browser sends an agent name. Never a model id, provider key, or tool list.
-- \`resolveSubject\` reads the session. Missing subject: \`SUBJECT_REQUIRED\` 401. Unknown agent: \`AGENT_UNKNOWN\` 404.
-- \`policy\` returns the allow-list. The server filters tools, then intersects again on every \`prepareStep\`.
-- \`connect\` opens MCP for the subject. The library does not see or store a raw token.
-- Without \`usage()\`: subject + known agent + tool filter. No ledger.
-- With \`usage()\`: reserve every budget in one transaction, or none. Hold: pending → liable → settled or released. Settle from end-event \`usage\` (sum of every step). \`toCredits\` returns an integer. Storage error denies the turn.
-- User message id: \`id\` of the last \`user\` message. Replay after settle: \`TURN_SETTLED\`. Open hold: \`TURN_IN_PROGRESS\`. \`regenerate-message\` after settle reserves again.
-- \`GET {basePath}/usage/budget?id=\` when \`canReadBudget\` allows. \`agents.usage.releaseExpired()\` from a cron.
-- App does not install \`fumadb\`. Schema: \`runCli\` or \`migrate(client)\`.
-- Docs: ${PRODUCTION_SITE_ORIGIN}${docsRoute}. Repo: ${githubRepoUrl()}.
+- Create one \`dimahAgent()\` instance. Keep the provider key, model, tools, and session lookup on the server.
+- Point \`DefaultChatTransport\` at \`/api/agent/:agent\` for \`useChat\`. Mount \`agents.handler\` on the server.
+- Call \`agents.api.generate\` from jobs with a trusted subject and a stable idempotency key.
+- Load tools in \`connect\` and allow names in \`policy\`. Each step respects the allow-list, which defaults to empty.
+- With \`usage()\`, quote a hold for all budgets and convert aggregate token usage to credits. Schedule \`agents.usage.releaseExpired()\`.
+- Reuse the user message ID for retries. Each chat can contain many turns.
 `;
 }
 
@@ -89,9 +83,9 @@ export function llmFileLists(origin = getSiteUrl().origin): string {
 - [@dimah-agent/server](${npmPackageUrls[0]}): instance, handler, generate, allow-list, plugins
 - [@dimah-agent/usage](${npmPackageUrls[1]}): credit hold, settlement, schema, adapters
 
-## Optional
+## Resources
 
-- [Full docs dump](${origin}/llms-full.txt)
+- [Full documentation](${origin}/llms-full.txt)
 - [GitHub](${githubRepoUrl()})
 - [X](${xProfileUrl})
 `;

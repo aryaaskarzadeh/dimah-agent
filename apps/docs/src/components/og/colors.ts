@@ -11,5 +11,5 @@ export const ogColors = {
   line: "#e5e5e5",
   lineStrong: "#d4d4d4",
   grid: "#f0f0f0",
-  success: "#171717",
+  signal: "#fa541c",
 } as const;

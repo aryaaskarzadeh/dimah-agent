@@ -1,18 +1,36 @@
 ---
-title: The browser sends a name
-description: Named agents keep the model, the tools, and the provider key on the server. The chat client only knows the URL.
+title: What a name keeps on the server
+description: Change the model or tools behind a support chat without shipping a new client.
 date: 2026-12-22
 tags: [Server]
 authors: [dimah]
 ---
 
-A chat client that sends a model id or a tool list has already lost the
-door.
+The support chat has one address.
 
-`POST /api/agent/support` looks up `support`. That definition holds the
-model. `policy` returns the allow-list. `connect` opens MCP for the
-subject. The server deletes every other tool, and does that again on
-every `prepareStep`.
+```ts
+const transport = new DefaultChatTransport({ api: "/api/agent/support" });
+```
 
-`useChat` points at that URL. See [Handler](/docs/handler) and
-[Tools](/docs/tools).
+When a message arrives, the server resolves the caller from the session
+and looks up `support`. The model comes from that definition. Tools can
+vary by caller.
+
+## A read-only plan
+
+Suppose an MCP server offers `search_code` and `create_issue`. A customer
+on a read-only plan can search. A maintainer can also file issues.
+
+```ts
+async function policy({ subject }: { subject: { id: string } }) {
+  const write = await canFileIssues(subject.id);
+  return { tools: write ? ["search_code", "create_issue"] : ["search_code"] };
+}
+```
+
+For the customer, the server removes `create_issue` before the call. If
+a later step requests both tools, the [allow-list](/docs/tools) still
+limits the model to `search_code`.
+
+Both people use the same chat component. Changing plans only changes what
+the server returns from `policy`.

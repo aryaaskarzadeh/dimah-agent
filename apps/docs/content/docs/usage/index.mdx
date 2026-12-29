@@ -1,62 +1,65 @@
 ---
-title: Usage
-description: usage() reserves every budget for a turn before the model is called, then settles from provider usage.
+title: Usage plugin
+description: Reserve credits in your database before a model call and settle the charge from reported token usage.
 icon: Wallet
 ---
 
-```ts
+```bash
+npm i @dimah-agent/usage
+```
+
+Use the same version as `@dimah-agent/server`. [Create the tables](/docs/usage/schema)
+in PostgreSQL or SQLite with Drizzle, Prisma, or Kysely.
+
+## Configure a monthly budget
+
+```ts title="lib/credits.ts"
 import { AgentUsage, usage } from "@dimah-agent/usage";
 import { drizzleAdapter } from "@dimah-agent/usage/adapters/drizzle";
+import { db } from "./db";
 
 const client = AgentUsage.client(
   drizzleAdapter({ db, provider: "postgresql" }),
 );
 
-plugins: [
-  usage({
-    client,
-    quote: ({ subject }) => ({
-      hold: 200,
-      budgets: [{ id: `month:${subject.id}`, limit: 1000 }],
-    }),
-    toCredits: ({ usage: tokens }) =>
-      (tokens.inputTokens ?? 0) + (tokens.outputTokens ?? 0) * 4,
-    canReadBudget: ({ subject, id }) => id === `month:${subject.id}`,
+export function monthBudget(userId: string) {
+  const month = new Date().toISOString().slice(0, 7);
+  return `month:${month}:${userId}`;
+}
+
+export const credits = usage({
+  client,
+  quote: ({ subject }) => ({
+    hold: 200,
+    budgets: [{ id: monthBudget(subject.id), limit: 10000 }],
   }),
-];
+  toCredits: ({ usage }) =>
+    (usage.inputTokens ?? 0) + 4 * (usage.outputTokens ?? 0),
+  canReadBudget: ({ subject, id }) => id === monthBudget(subject.id),
+});
 ```
 
-The app does not install `fumadb`. The plugin owns the schema.
+Each user gets a new budget at the start of each UTC month. The app sets
+the [hold, limit, and token prices](/docs/usage/quote).
 
-SQLite uses `provider: "sqlite"`. Prisma and Kysely adapters live at
-`@dimah-agent/usage/adapters/prisma` and `.../kysely`.
+## Install on the instance
 
-## Schema
+```ts title="lib/agents.ts"
+import { dimahAgent } from "@dimah-agent/server";
+import { credits } from "./credits";
 
-With Drizzle or Prisma, generate with `runCli` from
-`@dimah-agent/usage/cli` and apply with that ORM.
-
-With Kysely, on an empty database:
-
-```ts
-import { migrate } from "@dimah-agent/usage";
-
-await migrate(client);
+export const agents = dimahAgent({
+  resolveSubject,
+  agents: { support: { model } },
+  plugins: [credits],
+});
 ```
 
-See [Schema](/docs/usage/schema).
+Both chat and jobs now reserve 200 credits per turn. If only 150 remain,
+the server returns `QUOTA_EXCEEDED` before opening tools or calling the model.
 
-## Read a budget
+## Recover interrupted turns
 
-```ts
-await agents.usage.budget({ id: `month:${userId}` });
-```
-
-HTTP: `GET /api/agent/usage/budget?id=`. `canReadBudget` gates the HTTP
-read. The in-process call does not use that check.
-
-Cron:
-
-```ts
-await agents.usage.releaseExpired();
-```
+Schedule [`agents.usage.releaseExpired()`](/docs/usage/budgets) in your app.
+It clears expired reservations even when the process that started a turn
+never finished it.

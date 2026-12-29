@@ -1,53 +1,46 @@
 ---
 title: Overview
-description: dimah-agent is the server backend for named agents. The browser sends a name. The server owns the model, the tools, and whether the turn starts.
-icon: House
+description: dimah-agent is the server backend for named agents.
+icon: BookOpen
 ---
 
-Keep using the AI SDK for the chat UI and the model call: `useChat`,
-`streamText`, and the tool loop. dimah-agent is the server those requests
-hit.
+A named agent pairs a URL like `/api/agent/support` with a model and a set of
+permissions. Your chat sends messages to that URL. Your server reads the session
+and decides which tools the model can use.
 
-The browser posts to `/api/agent/support`. The server looks up that agent,
-checks the user, filters tools, and starts the model only when the turn is
-allowed.
+```ts title="lib/agents.ts"
+import { dimahAgent } from "@dimah-agent/server";
 
-```ts
 export const agents = dimahAgent({
   resolveSubject,
   agents: {
-    support: { model, policy, connect },
+    support: {
+      model,
+      connect,
+      policy: () => ({ tools: ["search_code"] }),
+    },
   },
-  plugins: [usage({ client, quote, toCredits, canReadBudget })],
 });
 ```
 
-## What stays wrong by hand
+If `connect` returns both `search_code` and `create_issue`, the model only sees
+`search_code`. The same rule applies when a background job calls `support`.
 
-1. A balance is checked, then the model is called. Two overlapping
-   requests both pass and both spend.
-2. One route filters tools. The next route, or a later `prepareStep`,
-   shows the model a tool the plan did not allow.
+## Two ways to run a turn
+
+A [turn](/docs/turn) starts with one user message or job and includes every
+model and tool step needed to answer it. The AI SDK runs those steps.
+
+| Entry point                             | Input                          | Result                 |
+| --------------------------------------- | ------------------------------ | ---------------------- |
+| [`agents.handler`](/docs/handler)       | A request from `useChat`       | A streaming `Response` |
+| [`agents.api.generate`](/docs/generate) | A subject, prompt, and job key | Text and token usage   |
 
 ## Packages
 
-| Package               | Role                                                         |
-| --------------------- | ------------------------------------------------------------ |
-| `@dimah-agent/server` | Instance, `handler`, `api.generate`, allow-list, plugin host |
-| `@dimah-agent/usage`  | Credit hold, settlement, schema, Drizzle, Prisma, Kysely     |
+Start with `@dimah-agent/server`. The [quickstart](/docs/quickstart) connects
+a signed-in user to a support chat using your existing session and provider key.
 
-Without `usage()`, a turn still needs a subject and a known agent, and
-tools outside `policy` are removed. There is no ledger.
-
-## What this is not
-
-- Not an agent loop. The AI SDK runs the loop.
-- Not a chat protocol. The browser stays on `useChat`.
-- Not an MCP client. The app opens MCP in `connect`.
-- Not auth. `resolveSubject` reads the session.
-- Not a price list. The app passes `toCredits`.
-
-## Next
-
-- [Quickstart](/docs/quickstart)
-- [The turn](/docs/turn)
+Add [`@dimah-agent/usage`](/docs/usage) to charge credits. It reserves a balance
+in your database before the call and settles it when usage arrives. Your app
+sets the limits and prices.

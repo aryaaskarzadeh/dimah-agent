@@ -1,31 +1,56 @@
 ---
-title: Budgets
-description: Read a budget in process or over HTTP, and release expired holds from a cron.
+title: Budgets and cleanup
+description: Read a balance from your app and schedule cleanup for expired holds.
 icon: Gauge
 ---
 
-```ts
-const snapshot = await agents.usage.budget({ id: `month:${userId}` });
-// { id, used, limit, remaining }
-```
+## Read on the server
 
 ```ts
-await fetch(`/api/agent/usage/budget?id=${encodeURIComponent(id)}`);
+import { agents } from "@/lib/agents";
+import { monthBudget } from "@/lib/credits";
+
+const balance = await agents.usage.budget({ id: monthBudget(userId) });
 ```
 
-`canReadBudget` decides who may read that id over HTTP. A refused read is
-`FORBIDDEN`.
+Use the same [budget ID](/docs/usage) as `quote`. This in-process call skips
+`canReadBudget`. Check access in your app if you expose its result.
 
-The reserve write is a conditional increment: `used` increases by `hold`
-only when `used <= limit - hold`. If the row is missing, it is created at
-`used: 0`. If `hold > limit`, or the increment matches no row, the turn
-is `QUOTA_EXCEEDED`.
+| Field       | Meaning                                     |
+| ----------- | ------------------------------------------- |
+| `id`        | Budget ID used in the quote.                |
+| `used`      | Settled charges plus open holds.            |
+| `limit`     | Limit from the last successful reservation. |
+| `remaining` | `limit - used`, with a minimum of zero.     |
 
-## releaseExpired
+Before the first reservation, the three numeric fields are zero.
+
+## Read over HTTP
+
+```ts
+const query = new URLSearchParams({ id });
+const response = await fetch(`/api/agent/usage/budget?${query}`);
+if (!response.ok) throw new Error(`Budget read failed (${response.status})`);
+const balance = await response.json();
+```
+
+Export `GET = agents.handler` from the [route](/docs/handler).
+The server resolves the caller and checks `canReadBudget({ subject, id })`.
+A denied read returns `403 FORBIDDEN`. Set `canReadBudget: () => false`
+to deny all HTTP reads.
+
+## Clean up expired holds
 
 ```ts
 const { released, kept } = await agents.usage.releaseExpired();
 ```
 
-Pending holds past `pendingTtlMs` (default 15 minutes) are refunded.
-Liable holds past `liableTtlMs` (default 1 hour) keep the full amount.
+Run this from a recurring server job. The result counts expired holds processed
+by the job. Set both timeouts in [`usage()`](/docs/usage).
+
+| Option         | Default    | Result at cleanup                             |
+| -------------- | ---------- | --------------------------------------------- |
+| `pendingTtlMs` | 15 minutes | Refund the hold and increment `released`.     |
+| `liableTtlMs`  | 1 hour     | Settle at the full hold and increment `kept`. |
+
+Choose timeouts longer than your expected tool setup and generation times.

@@ -1,21 +1,48 @@
 ---
-title: Quote
-description: quote returns the hold and the budgets. toCredits turns provider usage into an integer.
+title: Quotes and pricing
+description: A quote sets the reservation for a turn, and your pricing function computes the final charge.
 icon: Calculator
 ---
 
 ```ts
-quote: ({ subject }) => ({
-  hold: 200,
-  budgets: [{ id: `month:${subject.id}`, limit: 1000 }],
-}),
-toCredits: ({ usage }) =>
-  (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0) * 4,
+import type { UsageOptions } from "@dimah-agent/usage";
+
+const pricing: Pick<UsageOptions, "quote" | "toCredits"> = {
+  quote: ({ subject, agent }) => ({
+    hold: 200,
+    budgets: [
+      { id: `user:${subject.id}`, limit: 10000 },
+      { id: `agent:${agent}`, limit: 50000 },
+    ],
+  }),
+  toCredits: ({ usage }) =>
+    (usage.inputTokens ?? 0) + 4 * (usage.outputTokens ?? 0),
+};
 ```
 
-Each budget is charged the full hold. Budgets are not a split of one sum.
+Spread `...pricing` into [`usage()`](/docs/usage). This example limits each
+user and also caps the total shared by everyone calling the same agent.
 
-`hold` must be a positive integer. A turn needs at least one budget.
-Duplicate ids, a missing id, or a non-integer are `QUOTE_INVALID`.
+## Reserve credits
 
-`toCredits` receives the end event's `usage`: the sum of every step.
+`quote({ subject, agent })` can return a value or a promise. Each budget must
+cover the **full** 200 credits. If one falls short, the transaction rolls
+back and the server returns `QUOTA_EXCEEDED`.
+
+| Field     | Rule                                       |
+| --------- | ------------------------------------------ |
+| `hold`    | Positive safe integer.                     |
+| `budgets` | At least one entry.                        |
+| `id`      | Nonempty string, unique within this quote. |
+| `limit`   | Nonnegative safe integer for that budget.  |
+
+## Calculate the charge
+
+`toCredits({ subject, agent, usage })` receives token totals across steps.
+With the example rates, 60 input tokens and 20 output tokens cost 140
+credits. Settlement returns 60 credits to **each** budget.
+
+If actual usage costs 250, the ledger adds 50 to each budget, even if this
+takes it past the limit. Set the hold with that possibility in mind.
+
+Return a nonnegative safe integer. Invalid amounts raise `QUOTE_INVALID`.
