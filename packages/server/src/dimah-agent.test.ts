@@ -73,6 +73,27 @@ describe("dimahAgent handler", () => {
     });
   });
 
+  it("reads a proxied POST the way Next.js App Router passes the request", async () => {
+    const agents = dimahAgent({
+      resolveSubject: () => null,
+      agents: { support: { model: textModel("hi") } },
+    });
+    const request = chatRequest();
+    const proxied = new Proxy(request, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    // Node rejects a Proxy as a Request input. The message differs by version.
+    expect(() => new Request(proxied, { body: "{}" })).toThrow();
+    const response = await agents.handler(proxied);
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toMatchObject({
+      code: "SUBJECT_REQUIRED",
+    });
+  });
+
   it("lists the turn route at runtime", () => {
     const agents = dimahAgent({
       resolveSubject: () => ({ id: "arya" }),
