@@ -27,6 +27,9 @@ Drizzle, Prisma, or Kysely. The example below uses an existing Drizzle
 connection to PostgreSQL. With SQLite, use `provider: "sqlite"` and enable
 foreign keys on every connection.
 
+Existing installations need [schema 1.2.0](https://agent.dimah.dev/docs/usage/schema#upgrade-to-120)
+before serving traffic, including apps that omit concurrency limits.
+
 ## Give each user 10,000 credits per month
 
 Create `lib/credits.ts`. Each request reserves 200 credits from the user's
@@ -89,6 +92,24 @@ If the database is unavailable, the server stops the request
 with `STORE_UNAVAILABLE`. If a budget has too few credits, the server
 returns `QUOTA_EXCEEDED`.
 
+## Limit simultaneous turns
+
+Add `maxOpenHolds` to each budget in `quote` to allow two open turns per
+user and ten across the team.
+
+```ts
+const budgets = [
+  { id: monthBudget(userId), limit: 10000, maxOpenHolds: 2 },
+  { id: teamBudgetId, limit: 100000, maxOpenHolds: 10 },
+];
+```
+
+Chat and jobs reserve a slot and credits in every budget together. If a
+budget has enough credits but no free slot, the server returns
+`429 TOO_MANY_OPEN_HOLDS`. Wait for a hold to close, then retry with
+the same key. Set the [cap](https://agent.dimah.dev/docs/usage/quote#limit-simultaneous-turns)
+on every quote that needs it. Uncapped turns still count while open.
+
 ## Check the first charge
 
 In this example, `toCredits` charges one credit per input token and four
@@ -134,6 +155,19 @@ const page = await agents.usage.listHolds({ ...filters, limit: 50 });
 Omit either filter to widen the report. Both methods read
 [retained history](https://agent.dimah.dev/docs/usage/history#summarize-a-budget).
 Use `budget` for the balance, which includes charges from pruned attempts.
+
+To compare all members in one pass, [break down the budget](https://agent.dimah.dev/docs/usage/history#break-down-a-shared-budget)
+by subject. Each group has a `key` and the same fields as `total`.
+
+```ts
+const { total, groups } = await agents.usage.breakdown({
+  budgetId: teamBudgetId,
+  by: "subjectId",
+});
+```
+
+Use `by: "agent"` to compare agents or `by: "source"` to compare chat
+and background jobs. Groups with the most settled credits come first.
 
 ## Schedule cleanup
 

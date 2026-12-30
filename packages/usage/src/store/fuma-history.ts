@@ -152,7 +152,7 @@ export function fumaHistory(
         });
         if (!holds.length) return [];
         const links = await db.findMany("usageHoldBudget", {
-          select: ["holdId", "budgetId", "limitCredits"],
+          select: ["holdId", "budgetId", "limitCredits", "maxOpenHolds"],
           where: (b) =>
             b(
               "holdId",
@@ -167,6 +167,9 @@ export function fumaHistory(
           budgets.push({
             id: link.budgetId,
             limit: asNumber(link.limitCredits),
+            ...(link.maxOpenHolds !== null && {
+              maxOpenHolds: link.maxOpenHolds,
+            }),
           });
           byHold.set(link.holdId, budgets);
         }
@@ -204,7 +207,7 @@ export function fumaHistory(
       });
     },
 
-    metrics(ids, query) {
+    metrics(ids, query, by) {
       return withStore(async (db) => {
         const rows = await db.findMany("usageHold", {
           select: [
@@ -212,10 +215,13 @@ export function fumaHistory(
             "reservedCredits",
             "settledCredits",
             ...tokenFields,
+            ...(by ? [by] : []),
           ],
           where: holdWhere(query, ids),
         });
-        return rows.map(metrics);
+        return by
+          ? rows.map((row) => ({ ...metrics(row), [by]: row[by] }))
+          : rows.map(metrics);
       });
     },
 

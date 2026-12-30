@@ -52,6 +52,44 @@ async function race(client: AgentUsageClient) {
     quote: { hold: 10, budgets: [{ id: "month", limit: 100 }] },
   });
   const requests = Array.from({ length: 14 }, (_, i) => attempt(String(i)));
+  // Distinct operations compete for three slots while credits are plentiful.
+  const secondWorker = createFumaLedger(client);
+  const limited = requests.map((turn, i) => ({
+    ...turn,
+    subjectId: `member-${i}`,
+    trigger: i % 2 ? ("generate" as const) : ("submit-message" as const),
+    holdId: crypto.randomUUID(),
+    quote: {
+      hold: 1,
+      budgets: [
+        { id: "team", limit: 500, maxOpenHolds: 3 },
+        { id: `member-${i}`, limit: 100, maxOpenHolds: 1 },
+      ],
+    },
+  }));
+  const admissions = await Promise.allSettled(
+    limited.map((turn, i) => (i % 2 ? secondWorker : ledger).admit(turn)),
+  );
+  const active = limited.filter(
+    (_, i) => admissions[i]?.status === "fulfilled",
+  );
+  expect(active).toHaveLength(3);
+  for (const result of admissions) {
+    if (result.status === "rejected")
+      expect(result.reason).toMatchObject({ code: "TOO_MANY_OPEN_HOLDS" });
+  }
+  expect(await ledger.budget("team")).toMatchObject({ used: 3, openHolds: 3 });
+  expect(await ledger.summary({ budgetId: "team" })).toMatchObject({
+    counts: { pending: 3 },
+  });
+  await Promise.all(active.map((turn) => ledger.markLiable(turn, 60_000)));
+  await Promise.all([
+    ...active.map((turn) => ledger.settle({ ...turn, credits: 1 })),
+    secondWorker.releaseExpired(new Date(Date.now() + 120_000)),
+  ]);
+  expect(await ledger.budget("team")).toMatchObject({ used: 3, openHolds: 0 });
+  await ledger.pruneHistory({ before: new Date(Date.now() + 180_000) });
+
   const results = await Promise.allSettled(
     requests.map((turn) => ledger.admit(turn)),
   );
@@ -98,6 +136,15 @@ async function race(client: AgentUsageClient) {
   expect(await ledger.summary({ budgetId: "month" })).toMatchObject({
     settledCredits: 30,
     counts: { released: 1, settled: 10 },
+  });
+  expect(
+    await ledger.breakdown({ budgetId: "month", by: "agent" }),
+  ).toMatchObject({
+    total: { settledCredits: 30, counts: { released: 1, settled: 10 } },
+    groups: [
+      { key: "support", settledCredits: 30, counts: { settled: 10 } },
+      { key: "sales", settledCredits: 0, counts: { released: 1 } },
+    ],
   });
   const scope = { budgetId: "month", agent: "support", subjectId: "arya" };
   expect(await ledger.summary(scope)).toMatchObject({

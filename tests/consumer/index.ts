@@ -7,9 +7,11 @@ import {
 } from "@dimah-agent/server";
 import {
   usage,
+  type BreakdownInput,
   type OperationKey,
   type OperationSnapshot,
   type SummaryInput,
+  type UsageBreakdown,
 } from "@dimah-agent/usage";
 import { createMemoryLedger } from "@dimah-agent/usage/testing";
 import { Output } from "ai";
@@ -64,7 +66,7 @@ const agents = dimahAgent({
       ledger: createMemoryLedger(),
       quote: ({ context }) => ({
         hold: 20,
-        budgets: [{ id: context.projectId, limit: 100 }],
+        budgets: [{ id: context.projectId, limit: 100, maxOpenHolds: 2 }],
         metadata: { agents: agentNames.join(",") },
       }),
       toCredits: ({ steps, subject }) =>
@@ -114,7 +116,11 @@ const result = await agents.api.generate({
 assert.equal(result.text, "ok");
 // @ts-expect-error Plain text calls do not promise a parsed result.
 assert.equal(result.output, undefined);
-assert.equal((await agents.usage.budget({ id: subject.orgId })).used, 2);
+const balance = await agents.usage.budget({ id: subject.orgId });
+assert.equal(balance.used, 2);
+assert.equal(balance.openHolds, 0);
+assert.equal(balance.maxOpenHolds, 2);
+assert.equal(agents.$ERROR_CODES.TOO_MANY_OPEN_HOLDS, 429);
 const key: OperationKey = {
   subjectId: subject.id,
   agent: "summary",
@@ -128,10 +134,9 @@ assert.deepEqual(operation, {
   status: "settled",
   pruned: false,
 });
-assert.equal(
-  (await agents.usage.getHold({ id: result.attemptId }))?.metadata?.agents,
-  "summary",
-);
+const hold = await agents.usage.getHold({ id: result.attemptId });
+assert.equal(hold?.metadata?.agents, "summary");
+assert.equal(hold?.budgets[0]?.maxOpenHolds, 2);
 
 const structured = await agents.api.generate({
   agent: "summary",
@@ -151,6 +156,20 @@ const scope: SummaryInput = {
   subjectId: subject.id,
 };
 assert.equal((await agents.usage.summary(scope)).settledCredits, 2);
+const members: BreakdownInput = {
+  budgetId: subject.orgId,
+  agent: "summary",
+  by: "subjectId",
+};
+const report: UsageBreakdown = await agents.usage.breakdown(members);
+assert.equal(report.total.settledCredits, 4);
+assert.deepEqual(
+  report.groups.map(({ key, settledCredits }) => [key, settledCredits]),
+  [
+    ["arya", 2],
+    ["dara", 2],
+  ],
+);
 const page = await agents.usage.listHolds({ ...scope, status: "settled" });
 assert.deepEqual(
   page.holds.map(({ id }) => id),
